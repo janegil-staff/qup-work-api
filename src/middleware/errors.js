@@ -37,6 +37,7 @@ export function errorHandler(err, _req, res, _next) {
     };
   }
 
-  if (status >= 500) console.error(err);
+  // our own 5xx answers (like 503 "not set up") are expected; anything else is a bug to look at
+  if (status >= 500 && !(err instanceof HttpError)) console.error(err);
   res.status(status).json({ error: body });
 }

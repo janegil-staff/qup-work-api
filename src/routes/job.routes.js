@@ -2,6 +2,7 @@
 import { Router } from "express";
 import { changeStatus, createJob, deleteJob, getJob, listJobs, updateJob } from "../controllers/jobController.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { requirePlan } from "../middleware/plan.js";
 import { validate } from "../middleware/validate.js";
 import { getWorkspace, pushWorkspace, signPhotoUpload, workspaceChanges } from "../controllers/workspaceController.js";
 import { getJobReport } from "../controllers/reportController.js";
@@ -9,7 +10,7 @@ import { createJobSchema, idParam, jobStatusSchema, listJobsQuery, reportQuery, 
 
 const router = Router();
 
-router.use(requireAuth);
+router.use(requireAuth, requirePlan);
 router.get("/", validate(listJobsQuery, "query"), listJobs);
 router.post("/", requireRole("owner", "office"), validate(createJobSchema), createJob);
 router.get("/:id", validate(idParam, "params"), getJob);

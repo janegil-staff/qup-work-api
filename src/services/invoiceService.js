@@ -44,7 +44,8 @@ export async function linesFromJobs(jobs, company) {
   return lines;
 }
 
-const party = (p, extra = {}) => ({
+/** A copy of a company's or customer's details, kept on a sent invoice or quote. */
+export const party = (p, extra = {}) => ({
   name: p.name,
   orgNumber: p.orgNumber || undefined,
   email: p.email || undefined,

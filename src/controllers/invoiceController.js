@@ -4,6 +4,7 @@
 import { Invoice } from "../models/Invoice.js";
 import { Customer } from "../models/Customer.js";
 import { Company } from "../models/Company.js";
+import { Quote } from "../models/Quote.js";
 import { env } from "../config/env.js";
 import { badRequest, notFound } from "../utils/httpError.js";
 import { invoiceTotals } from "../utils/money.js";
@@ -72,17 +73,35 @@ export async function getInvoice(req, res) {
   res.json({ invoice });
 }
 
-/** POST /api/invoices — a draft, from finished jobs (hours and materials) and/or your own lines. */
+/** The lines of an accepted quote for this customer that is not on another open invoice. */
+async function quoteLines(req, quoteId, customerId) {
+  const quote = await Quote.findOne({ _id: quoteId, company: req.companyId });
+  if (!quote || String(quote.customer) !== String(customerId)) {
+    throw badRequest("INVALID_QUOTE", "No such quote for this customer", [{ path: "quote", message: "not found" }]);
+  }
+  if (quote.status !== "accepted") throw badRequest("QUOTE_NOT_ACCEPTED", "Only an accepted quote can be invoiced");
+  if (await Invoice.exists({ company: req.companyId, type: "invoice", status: { $in: ["draft", "sent", "paid"] }, quote: quote._id })) {
+    throw badRequest("ALREADY_INVOICED", "This quote is already on another invoice");
+  }
+  return quote.lines.map((l) => l.toObject());
+}
+
+/**
+ * POST /api/invoices — a draft: from finished jobs (their hours and materials), from an accepted
+ * quote (its lines, for a fixed price; jobs given are then only linked), and/or your own lines.
+ */
 export async function createInvoice(req, res) {
-  const { customer: customerId, jobs: jobIds = [], lines = [], note, dueDays } = req.valid.body;
+  const { customer: customerId, jobs: jobIds = [], quote, lines = [], note, dueDays } = req.valid.body;
   await findCustomer(req, customerId);
   const company = await findCompany(req);
   const jobs = jobIds.length ? await jobsToInvoice(req.companyId, customerId, jobIds) : [];
+  const fromWork = quote ? await quoteLines(req, quote, customerId) : await linesFromJobs(jobs, company);
   const invoice = new Invoice({
     company: req.companyId,
     customer: customerId,
     jobs: jobs.map((j) => j._id),
-    lines: [...(await linesFromJobs(jobs, company)), ...lines],
+    quote,
+    lines: [...fromWork, ...lines],
     note,
     dueDays,
     createdBy: req.user._id,

@@ -2,7 +2,7 @@
 
 The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments.
+This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments, step 5b quotes and the Qup Work subscription.
 
 | Repository | What it is |
 | --- | --- |
@@ -26,7 +26,10 @@ This repository is the Node.js API. It is built step by step: step 1 laid the fo
 - **The customer's signature:** drawn on the phone, offline too, and saved with the job.
 - **Job report as a PDF:** the job, customer, checklist, hours with totals, materials, notes, photos and the signature, in Norwegian or English.
 - **Invoices:** a draft from finished jobs (the hours at the company's hourly rate, and the materials to price), or with your own lines. Sending gives it its number, KID and due date and locks it and its jobs. Numbers have no gaps, since drafts get none. Mistakes are fixed with a credit note, not by deleting. VAT is worked out per rate. Invoice PDFs in Norwegian or English.
+- **Quotes:** drafts with lines, sent with a number and a valid-until date. The customer accepts or declines with the link in the quote (or by phone, and the office records it). An accepted quote becomes a job, and can be invoiced at its fixed price.
 - **Card payments:** each company connects its own Stripe account (Stripe Connect). The customer opens the link on the invoice, sees it without signing in and pays by card with Stripe Checkout; the webhook marks it paid. Bank payments are marked by hand.
+- **Subscription:** 30 days' trial without a card, then a subscription through Stripe Checkout, managed in Stripe's customer portal. Without a plan, a company can still read everything but not change anything; phones keep their changes until the plan is back.
+- **PDFs in every alphabet:** the PDFs embed DejaVu Sans, so Polish, Lithuanian and Cyrillic names, and signs like m², come out right.
 - **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
 
 ## Built with
@@ -95,12 +98,26 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | POST | `/api/invoices/:id/credit` | owner, office | `{ reason }` → a credit note; the jobs are done again |
 | POST | `/api/invoices/:id/paid` | owner, office | `{ method: "bank" \| "other", paidAt? }` |
 | GET | `/api/invoices/:id/pdf?lang=nb\|en` | owner, office | The invoice or credit note as a PDF |
+| GET | `/api/quotes?status=&customer=&page=&limit=` | owner, office | Quotes, newest first; `status` also takes `expired` |
+| POST | `/api/quotes` | owner, office | A draft: `{ customer, title, description?, lines?, note?, validDays? }` |
+| GET, PATCH, DELETE | `/api/quotes/:id` | owner, office | One quote; drafts can be changed and deleted |
+| POST | `/api/quotes/:id/send` | owner, office | Number and valid-until date |
+| POST | `/api/quotes/:id/accept` | owner, office | `{ name }`: the customer said yes by phone → `{ quote, job }` |
+| POST | `/api/quotes/:id/decline` | owner, office | `{ reason? }` |
+| GET | `/api/quotes/:id/pdf?lang=nb\|en` | owner, office | The quote as a PDF |
+| GET | `/api/quote/:token` | anyone with the link | The customer's view of the quote |
+| GET | `/api/quote/:token/pdf` | anyone with the link | The PDF |
+| POST | `/api/quote/:token/accept` | anyone with the link | `{ name }`: yes → the quote becomes a job |
+| POST | `/api/quote/:token/decline` | anyone with the link | `{ reason? }` |
+| GET | `/api/billing` | owner, office | Plan, trial days left, subscription |
+| POST | `/api/billing/checkout` | owner | Start the subscription → `{ url }` to Stripe Checkout |
+| POST | `/api/billing/portal` | owner | Stripe's page to change card, see receipts or cancel → `{ url }` |
 | GET | `/api/pay/:token` | anyone with the link | The customer's view of the invoice |
 | GET | `/api/pay/:token/pdf` | anyone with the link | The PDF |
 | POST | `/api/pay/:token/checkout` | anyone with the link | Start a card payment → `{ url }` to Stripe Checkout |
 | POST | `/api/stripe/connect` | owner | A link to set up the company's Stripe account → `{ url }` |
 | GET | `/api/stripe/connect` | owner, office | Whether card payments are ready |
-| POST | `/api/stripe/webhook` | Stripe | Payments and account changes (signed) |
+| POST | `/api/stripe/webhook` | Stripe | Payments, account changes and the subscription (signed) |
 
 Send the access token as `Authorization: Bearer <token>`.
 
@@ -194,13 +211,17 @@ Set the company's `invoiceSettings` first (`PATCH /api/company`):
 | `vatRegistered` | `false` gives lines from jobs 0 % VAT and drops "MVA" after the org number |
 | `useKid` | `true` only with a KID (OCR) agreement with the bank; then each invoice gets a KID with a MOD10 check digit, otherwise customers pay with the invoice number |
 
+To invoice an accepted quote at its price, create the invoice with `{ customer, quote }`; its lines are copied. Jobs given as well are then only linked (and become invoiced when it is sent); their hours and materials are not added.
+
 A credited invoice that was paid by card is refunded in Stripe; Qup Work does not move money back.
 
 ### Stripe
 
 1. In Stripe, turn on **Connect** and take the secret key (`STRIPE_SECRET_KEY`).
-2. Add a webhook to `https://<api>/api/stripe/webhook` for **Your account** and one for **Connected accounts**, both with `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `account.updated`. Their signing secrets go in `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`.
+2. Add a webhook to `https://<api>/api/stripe/webhook` for **Your account** with `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`, and one for **Connected accounts** with `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `account.updated`. Their signing secrets go in `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`. Events from connected accounts can never change a subscription, and the platform's events can never mark an invoice paid.
 3. The company's owner calls `POST /api/stripe/connect` and finishes Stripe's sign-up. Once `chargesEnabled` is true, invoices show a pay link.
+
+4. For the subscription, make a product with a monthly Price and put its id in `STRIPE_PRICE_ID`. Turn on the customer portal (Settings → Billing → Customer portal) so owners can change card and cancel.
 
 `STRIPE_FEE_PERCENT` gives Qup Work a share of each card payment, if you want one.
 
@@ -212,10 +233,10 @@ src/config/          settings, the database, the fieldsync server, Stripe
 src/app.js           Express: security, parsing, routes, errors
 src/routes/          routes only
 src/controllers/     the logic for each route
-src/services/        the workspace for reading, invoicing rules, and the PDF report and invoice
-src/models/          Company, User, Customer, Job, Invoice, Counter (job and invoice numbers)
+src/services/        the workspace for reading, quote and invoice rules, the PDFs and their fonts
+src/models/          Company, User, Customer, Job, Quote, Invoice, Counter (job, quote and invoice numbers)
 src/validation/      what each request must look like
-src/middleware/      sign-in and roles, validation, rate limits, errors
+src/middleware/      sign-in and roles, the plan, validation, rate limits, errors
 src/utils/           tokens, organisation numbers, bank accounts and KID, money and VAT, job status rules, workspace fields, Cloudinary, search, errors
 test/                tests, with an in-memory stand-in for the database
 ```

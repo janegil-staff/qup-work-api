@@ -3,6 +3,7 @@
 // photos and the customer's signature. Norwegian by default, English with lang "en".
 
 import PDFDocument from "pdfkit";
+import { useFonts } from "./pdfFonts.js";
 
 const TIME_ZONE = "Europe/Oslo";
 
@@ -45,19 +46,20 @@ export function jobReport({ company, job, workspace: ws, lang = "nb", now = new 
   const dayText = (v) => (v ? new Intl.DateTimeFormat(locale, { timeZone: "UTC", dateStyle: "short" }).format(new Date(`${v}T00:00:00Z`)) : "");
 
   const doc = new PDFDocument({ size: "A4", margin: 50, bufferPages: true, info: { Title: `${w.title} #${job.number}`, Author: company.name } });
+  useFonts(doc);
   const left = doc.page.margins.left;
   const width = doc.page.width - left - doc.page.margins.right;
 
   const heading = (text) => {
     if (doc.y > doc.page.height - 140) doc.addPage();
-    doc.moveDown(0.8).font("Helvetica-Bold").fontSize(12).fillColor("black").text(text, left);
+    doc.moveDown(0.8).font("bold").fontSize(12).fillColor("black").text(text, left);
     doc.moveTo(left, doc.y + 2).lineTo(left + width, doc.y + 2).strokeColor(LINE).stroke();
-    doc.moveDown(0.5).font("Helvetica").fontSize(10);
+    doc.moveDown(0.5).font("regular").fontSize(10);
   };
   const row = (label, value) => {
     if (!value) return;
     const y = doc.y;
-    doc.font("Helvetica").fontSize(10).fillColor(GREY).text(label, left, y, { width: 90 });
+    doc.font("regular").fontSize(10).fillColor(GREY).text(label, left, y, { width: 90 });
     doc.fillColor("black").text(value, left + 95, y, { width: width - 95 });
   };
   /** A table row with columns as [text, width share]. */
@@ -66,7 +68,7 @@ export function jobReport({ company, job, workspace: ws, lang = "nb", now = new 
     const y = doc.y;
     let x = left;
     let bottom = y;
-    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fontSize(10).fillColor("black");
+    doc.font(bold ? "bold" : "regular").fontSize(10).fillColor("black");
     for (const [text, share] of cols) {
       const cw = width * share;
       doc.text(String(text ?? ""), x, y, { width: cw - 6 });
@@ -79,9 +81,9 @@ export function jobReport({ company, job, workspace: ws, lang = "nb", now = new 
   const none = () => doc.fillColor(GREY).text(w.none, left).fillColor("black");
 
   // ── Top: company and job ──
-  doc.font("Helvetica-Bold").fontSize(18).text(w.title);
-  doc.font("Helvetica").fontSize(10).fillColor(GREY).text([company.name, company.orgNumber && `${w.orgNo} ${company.orgNumber}`].filter(Boolean).join(" · "));
-  doc.moveDown(0.8).fillColor("black").font("Helvetica-Bold").fontSize(14).text(`#${job.number} ${job.title}`);
+  doc.font("bold").fontSize(18).text(w.title);
+  doc.font("regular").fontSize(10).fillColor(GREY).text([company.name, company.orgNumber && `${w.orgNo} ${company.orgNumber}`].filter(Boolean).join(" · "));
+  doc.moveDown(0.8).fillColor("black").font("bold").fontSize(14).text(`#${job.number} ${job.title}`);
   doc.moveDown(0.4);
   const a = job.address || {};
   const address = [a.street, [a.postalCode, a.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -150,7 +152,7 @@ export function jobReport({ company, job, workspace: ws, lang = "nb", now = new 
     doc.switchToPage(range.start + i);
     const bottom = doc.page.margins.bottom;
     doc.page.margins.bottom = 0; // writing in the margin must not add a page
-    doc.font("Helvetica").fontSize(8).fillColor(GREY);
+    doc.font("regular").fontSize(8).fillColor(GREY);
     doc.text(`${company.name} · #${job.number} · ${w.made} ${when(now)}`, left, doc.page.height - 35, { width: width / 2, lineBreak: false });
     doc.text(w.page(i + 1, range.count), left + width / 2, doc.page.height - 35, { width: width / 2, align: "right", lineBreak: false });
     doc.page.margins.bottom = bottom;

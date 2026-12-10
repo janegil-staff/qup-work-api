@@ -32,7 +32,16 @@ const companySchema = new mongoose.Schema(
       chargesEnabled: { type: Boolean, default: false },
       detailsSubmitted: { type: Boolean, default: false },
     },
+    // Qup Work's own subscription (Stripe Billing on Qup's account). "active" while Stripe
+    // says active, trialing or past due; the 30-day trial needs no card.
     plan: { type: String, enum: ["trial", "active", "cancelled"], default: "trial" },
+    subscription: {
+      customerId: String,
+      subscriptionId: String,
+      status: String,
+      currentPeriodEnd: Date,
+      cancelAtPeriodEnd: Boolean,
+    },
     trialEndsAt: { type: Date, default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) },
   },
   { timestamps: true },

@@ -9,7 +9,7 @@ import { VAT_RATES } from "../utils/money.js";
 
 export const INVOICE_STATUSES = ["draft", "sent", "paid", "credited"];
 
-const lineSchema = new mongoose.Schema(
+export const lineSchema = new mongoose.Schema(
   {
     description: { type: String, required: true, trim: true, maxlength: 300 },
     quantity: { type: Number, required: true },
@@ -22,7 +22,7 @@ const lineSchema = new mongoose.Schema(
   { _id: false },
 );
 
-const partySchema = new mongoose.Schema(
+export const partySchema = new mongoose.Schema(
   {
     name: String,
     orgNumber: String,
@@ -54,6 +54,8 @@ const invoiceSchema = new mongoose.Schema(
     buyer: partySchema,
     totals: { net: Number, vat: Number, gross: Number, byRate: [{ _id: false, rate: Number, base: Number, vat: Number }] },
     // credit notes: which invoice they cancel, and why
+    // a fixed-price invoice from an accepted quote
+    quote: { type: mongoose.Schema.Types.ObjectId, ref: "Quote" },
     creditFor: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice" },
     creditedBy: { type: mongoose.Schema.Types.ObjectId, ref: "Invoice" },
     reason: { type: String, trim: true, maxlength: 500 },

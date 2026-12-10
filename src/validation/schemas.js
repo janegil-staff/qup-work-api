@@ -198,6 +198,8 @@ const invoiceLine = z.object({
 export const createInvoiceSchema = z.object({
   customer: objectId,
   jobs: z.array(objectId).max(50).optional(),
+  // an accepted quote: its lines, for a fixed price
+  quote: objectId.optional(),
   lines: z.array(invoiceLine).max(200).optional(),
   note: optionalText(1000),
   dueDays: z.number().int().min(0).max(120).optional(),
@@ -231,3 +233,38 @@ export const listInvoicesQuery = z.object({
 });
 
 export const payTokenParam = z.object({ token: z.string().regex(/^[\w-]{20,64}$/, "Not a valid link") });
+
+// ── Quotes ──
+
+export const createQuoteSchema = z.object({
+  customer: objectId,
+  title: z.string().trim().min(1, "Required").max(160),
+  description: optionalText(5000),
+  lines: z.array(invoiceLine).max(200).optional(),
+  note: optionalText(1000),
+  validDays: z.number().int().min(1).max(365).optional(),
+});
+
+export const updateQuoteSchema = z
+  .object({
+    title: z.string().trim().min(1, "Required").max(160).optional(),
+    description: optionalText(5000),
+    lines: z.array(invoiceLine).max(200).optional(),
+    note: optionalText(1000),
+    validDays: z.number().int().min(1).max(365).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+
+export const acceptQuoteSchema = z.object({ name: z.string().trim().min(1, "Write your name").max(120) });
+export const declineQuoteSchema = z.object({ reason: optionalText(500) });
+
+export const listQuotesQuery = z.object({
+  status: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined))
+    .pipe(z.array(z.enum(["draft", "sent", "accepted", "declined", "expired"])).optional()),
+  customer: objectId.optional(),
+  page,
+  limit,
+});

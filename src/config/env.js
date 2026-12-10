@@ -41,6 +41,8 @@ export const env = {
   STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "",
   STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || "",
   STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET || "",
+  // The price of Qup Work's subscription (a recurring Price in Stripe, e.g. price_123)
+  STRIPE_PRICE_ID: process.env.STRIPE_PRICE_ID || "",
   // Qup Work's share of each card payment, in percent (0 = nothing)
   STRIPE_FEE_PERCENT: Number(process.env.STRIPE_FEE_PERCENT) || 0,
   // The website, for links in invoices and back from Stripe

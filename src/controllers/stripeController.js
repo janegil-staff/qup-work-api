@@ -7,6 +7,7 @@ import { Invoice } from "../models/Invoice.js";
 import { env } from "../config/env.js";
 import { stripe } from "../config/stripe.js";
 import { badRequest, notFound } from "../utils/httpError.js";
+import { subscriptionChanged, subscriptionCheckoutDone } from "./billingController.js";
 
 const status = (company) => ({
   connected: Boolean(company.stripe?.accountId),
@@ -105,13 +106,23 @@ export async function stripeWebhook(req, res) {
   }
   if (!event) throw badRequest("BAD_SIGNATURE", "Not a signed Stripe event");
 
+  // event.account is set for events from a company's connected account (invoice payments);
+  // the subscription events must come from Qup's own account
+  const fromCompany = Boolean(event.account);
+  const object = event.data.object;
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
-      await sessionPaid(event.data.object, event.account);
+      if (fromCompany) await sessionPaid(object, event.account);
+      else if (object.mode === "subscription") await subscriptionCheckoutDone(object);
+      break;
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      if (!fromCompany) await subscriptionChanged(object);
       break;
     case "account.updated":
-      await accountUpdated(event.data.object);
+      if (fromCompany) await accountUpdated(object);
       break;
     default:
       break;

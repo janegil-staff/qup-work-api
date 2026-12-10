@@ -12,6 +12,7 @@ import {
   updateInvoice,
 } from "../controllers/invoiceController.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
+import { requirePlan } from "../middleware/plan.js";
 import { validate } from "../middleware/validate.js";
 import {
   createInvoiceSchema,
@@ -25,7 +26,7 @@ import {
 
 const router = Router();
 
-router.use(requireAuth, requireRole("owner", "office"));
+router.use(requireAuth, requireRole("owner", "office"), requirePlan);
 router.get("/", validate(listInvoicesQuery, "query"), listInvoices);
 router.post("/", validate(createInvoiceSchema), createInvoice);
 router.get("/:id", validate(idParam, "params"), getInvoice);
