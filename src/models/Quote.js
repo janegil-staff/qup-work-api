@@ -4,7 +4,7 @@
 // an accepted quote becomes a job.
 
 import crypto from "node:crypto";
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 import { lineSchema, partySchema } from "./Invoice.js";
 
 export const QUOTE_STATUSES = ["draft", "sent", "accepted", "declined"];

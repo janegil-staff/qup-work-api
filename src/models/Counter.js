@@ -1,7 +1,7 @@
 // src/models/Counter.js
 // Numbers that count up per company, such as job numbers: 1, 2, 3 …
 
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 
 const counterSchema = new mongoose.Schema({
   company: { type: mongoose.Schema.Types.ObjectId, ref: "Company", required: true },

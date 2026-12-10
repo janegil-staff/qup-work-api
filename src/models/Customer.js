@@ -1,7 +1,7 @@
 // src/models/Customer.js
 // Someone a company does jobs for: a private person or a business.
 
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 
 const addressSchema = new mongoose.Schema(
   {

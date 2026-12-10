@@ -1,52 +1,85 @@
 # Qup Work – API
 
-The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
+The Node.js API behind **Qup Work**, job management for trades firms – plumbers, electricians, carpenters – from the office to the job site. The office plans jobs and sends quotes; workers get their jobs on the phone and log checklists, hours, materials, photos and the customer's signature, also where there is no coverage; the office then invoices, and the customer pays by card or bank.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments, step 5b quotes and the Qup Work subscription, step 6 emails and push messages.
+It is one of three parts:
 
 | Repository | What it is |
 | --- | --- |
-| **qupwork-api** (this one) | The API |
-| qupwork-app | The iPhone and Android app (coming) |
-| qupwork-web | The website and the office's web app (coming) |
+| **qupwork-api** (this one) | The API: data, rules, sync, PDFs, payments, emails and push |
+| [qupwork-app](https://github.com/janegil-staff/qupwork-app) | The iPhone and Android app for workers and the office |
+| qupwork-web | The website, the office's web app, and the customer's pages for quotes and payments (coming) |
 
-## What's in it so far
+## How it works
 
-- **Companies:** a firm registers with its name and, in Norway, its organisation number (checked with the MOD11 check digit).
-- **People and roles:** the **owner** runs the company account, **office** staff plan and invite, and **workers** do the jobs. Every request is limited to the user's own company.
-- **Invites:** the owner or office invites people by email; they accept with a link and choose a password. Invites expire after 7 days and can be sent again.
-- **Sign-in:** email and password, a short-lived access token and a refresh token. Changing someone's role, turning them off or signing out ends their sessions at once, on every device.
-- **Safety:** passwords hashed with bcrypt, the same answer for a wrong email and a wrong password, at least one active owner always, rate limits on sign-in, Helmet and CORS.
-- **Customers:** private people or businesses, with address and contact details. Search by name, email, phone or town. A customer with jobs is archived rather than deleted, so old jobs keep their customer.
-- **Jobs:** each company numbers its jobs 1, 2, 3 … A job has a customer, an address (the customer's by default), a time and the people on it. With a time and people it is scheduled at once, otherwise it is a draft.
-- **Double bookings:** if someone is already on another job at the same time, the answer carries a `DOUBLE_BOOKED` warning. The office decides; nothing is blocked.
-- **Who sees what:** owner and office see and plan all jobs. Workers see only the jobs they are on, and may start and finish them.
-- **Job workspace, offline:** each job has a checklist, notes, hours and materials. Phones write them without coverage and sync later with [fieldsync](https://www.npmjs.com/package/fieldsync). Two people editing the same item offline both keep their changes, field by field. Every field is checked on the server; a bad value is parked on the phone instead of retried forever. An invoiced job is locked.
-- **Photos:** the phone uploads straight to Cloudinary with a signature from the API, into the job's own folder. Images never pass through the API.
-- **The customer's signature:** drawn on the phone, offline too, and saved with the job.
-- **Job report as a PDF:** the job, customer, checklist, hours with totals, materials, notes, photos and the signature, in Norwegian or English.
-- **Invoices:** a draft from finished jobs (the hours at the company's hourly rate, and the materials to price), or with your own lines. Sending gives it its number, KID and due date and locks it and its jobs. Numbers have no gaps, since drafts get none. Mistakes are fixed with a credit note, not by deleting. VAT is worked out per rate. Invoice PDFs in Norwegian or English.
-- **Quotes:** drafts with lines, sent with a number and a valid-until date. The customer accepts or declines with the link in the quote (or by phone, and the office records it). An accepted quote becomes a job, and can be invoiced at its fixed price.
-- **Card payments:** each company connects its own Stripe account (Stripe Connect). The customer opens the link on the invoice, sees it without signing in and pays by card with Stripe Checkout; the webhook marks it paid. Bank payments are marked by hand.
-- **Subscription:** 30 days' trial without a card, then a subscription through Stripe Checkout, managed in Stripe's customer portal. Without a plan, a company can still read everything but not change anything; phones keep their changes until the plan is back.
-- **Emails:** invoices, reminders, credit notes, quotes and job reports go to the customer with the PDF attached, in the customer's language, from "Company via Qup Work" with replies going to the company. Invites go to new colleagues. Every invoice and quote records whether its email went.
-- **Push messages:** workers get a push when they are put on a job, when its time changes and when it is cancelled. The office gets one when a worker finishes, when a customer answers a quote and when an invoice is paid by card. In Norwegian or English, as each person chooses.
-- **PDFs in every alphabet:** the PDFs embed DejaVu Sans, so Polish, Lithuanian and Cyrillic names, and signs like m², come out right.
-- **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
+```
+quote ──accepted──► job ──planned──► on the phone, offline ──done──► report ──► invoice ──► paid
+ (customer answers    (time and people;    (checklist, hours,           (PDF to the   (KID, card
+  with a link)         push to workers)     materials, photos, signature) customer)    via Stripe)
+```
+
+## What it does
+
+**Companies and people**
+- Firms register with their Norwegian organisation number (checked with MOD11) and get 30 days' trial without a card, then a monthly subscription through Stripe.
+- Three roles: the **owner** runs the account, the **office** plans and invoices, **workers** do the jobs. Every request is limited to the user's own company.
+- Colleagues are invited by email. Sign-in with short-lived access tokens and refresh tokens; changing a role or turning someone off ends their sessions at once.
+
+**Customers, quotes and jobs**
+- Customers (private or business) with search, archiving and their own language for everything they receive.
+- Quotes with lines and VAT, sent by email with a PDF. The customer accepts or declines with a link, without signing in; an accepted quote becomes a job.
+- Jobs numbered per company, with a time, an address and the people on it. Double bookings give a warning, and clear rules say who may move a job from draft to done.
+
+**The job workspace, offline**
+- Each job has a checklist, notes, hours, materials, photos and the customer's signature, written on the phone without coverage and synced with [fieldsync](https://www.npmjs.com/package/fieldsync). Two people editing offline both keep their changes, field by field; every field is checked on the server.
+- Photos go straight from the phone to Cloudinary, into the job's own folder.
+- A PDF job report with everything above, emailed to the customer.
+
+**Invoicing and payments**
+- Invoices from finished jobs (hours at the company's rate, plus materials), from an accepted quote at a fixed price, or with your own lines.
+- What a Norwegian invoice must have: numbers without gaps, KID (MOD10), MVA per rate, account number, copies of both parties, credit notes instead of deleting. PDFs in Norwegian or English, in every alphabet.
+- Card payments to the company's own Stripe account (Stripe Connect), from a pay link on the invoice. Reminders by email, and bank payments marked by hand.
+
+**Emails and push**
+- Invoices, reminders, credit notes, quotes and reports to customers, from "Company via Qup Work" with replies to the company (Resend).
+- Push messages to workers about their jobs, and to the office when a job is done, a quote is answered or an invoice is paid (Expo).
+
+**Security**
+- bcrypt passwords, rate limits, Helmet and CORS, signed Stripe webhooks kept apart by account, request validation with zod, and one error shape: `{ error: { code, message, details? } }`.
 
 ## Built with
 
-Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · Stripe · Resend · Expo push · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
+Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Stripe and Stripe Connect · Cloudinary · Resend · Expo push · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · plain JavaScript (ES modules)
 
 ## Run it
 
 ```bash
-cp .env.example .env     # set MONGODB_URI and JWT_SECRET
+cp .env.example .env     # at least MONGODB_URI and JWT_SECRET
 npm install
 npm run dev              # http://localhost:4000/api
 ```
 
 `GET /api/health` answers 200 when the database is connected.
+
+## Settings
+
+From environment variables (`.env` in development, never committed). Everything but the database and the token secret is optional; a feature without its settings answers `503` with a clear code, or (email) writes to the log.
+
+| Setting | What it does |
+| --- | --- |
+| `MONGODB_URI` | MongoDB connection string |
+| `JWT_SECRET` | Signs sign-in tokens; at least 32 characters, required in production |
+| `ACCESS_TTL`, `REFRESH_TTL`, `INVITE_TTL_DAYS` | How long tokens and invites last (15m, 30d, 7) |
+| `CORS_ORIGINS` | Websites allowed to call the API, comma-separated |
+| `WEB_URL` | The website, for links in emails and back from Stripe |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Job photos |
+| `STRIPE_SECRET_KEY` | Stripe, for card payments and the subscription |
+| `STRIPE_WEBHOOK_SECRET`, `STRIPE_CONNECT_WEBHOOK_SECRET` | Signing secrets of the two webhook destinations (see [Stripe](#stripe)) |
+| `STRIPE_PRICE_ID` | The monthly price of the Qup Work subscription |
+| `STRIPE_FEE_PERCENT` | Qup Work's share of card payments (default 0) |
+| `RESEND_API_KEY`, `MAIL_FROM` | Email through Resend |
+| `EXPO_ACCESS_TOKEN` | Only with Expo's enhanced push security |
+| `PORT` | Port to listen on (default 4000) |
 
 ## Tests
 
@@ -54,7 +87,7 @@ npm run dev              # http://localhost:4000/api
 npm test
 ```
 
-The tests cover the flow from registering a company to planning, assigning and finishing jobs, and keeping companies apart. Without `MONGODB_URI` they run against an in-memory stand-in for the database calls; with it, against a real MongoDB in a temporary database that is dropped afterwards:
+94 tests cover the whole flow: registering, roles and sessions, customers, quotes and jobs, offline sync with real fieldsync phones, photos, PDFs, invoices and credit notes, Stripe Checkout and webhooks (with real signatures), the subscription, emails and push – and companies never seeing each other's data. Without `MONGODB_URI` they run against an in-memory stand-in for the database; with it, against a real MongoDB in a temporary database that is dropped afterwards:
 
 ```bash
 MONGODB_URI="mongodb://127.0.0.1:27017" npm test

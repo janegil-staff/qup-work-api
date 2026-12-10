@@ -4,7 +4,7 @@
 // Numbers count up per company without gaps, as Norwegian bookkeeping rules require.
 
 import crypto from "node:crypto";
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 import { VAT_RATES } from "../utils/money.js";
 
 export const INVOICE_STATUSES = ["draft", "sent", "paid", "credited"];

@@ -1,7 +1,7 @@
 // src/models/Job.js
 // A job for a customer: what to do, where, when and by whom, and where it stands.
 
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 import { addressSchema } from "./Customer.js";
 
 export const JOB_STATUSES = ["draft", "scheduled", "in_progress", "done", "invoiced", "cancelled"];

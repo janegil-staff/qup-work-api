@@ -1,7 +1,7 @@
 // src/models/Company.js
 // A trades firm using Qup Work. Everything else belongs to one company.
 
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 
 const companySchema = new mongoose.Schema(
   {

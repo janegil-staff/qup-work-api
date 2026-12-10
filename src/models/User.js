@@ -1,7 +1,7 @@
 // src/models/User.js
 // A person in a company: the owner, office staff, or a worker out on jobs.
 
-import mongoose from "mongoose";
+import mongoose from "./mongoose.js";
 
 export const ROLES = ["owner", "office", "worker"];
 
