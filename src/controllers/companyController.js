@@ -19,9 +19,10 @@ export async function updateCompany(req, res) {
   }
   const company = await Company.findById(req.companyId);
   if (!company) throw notFound("COMPANY_NOT_FOUND", "Company not found");
-  const { address, ...rest } = changes;
+  const { address, invoiceSettings, ...rest } = changes;
   Object.assign(company, rest);
   if (address) company.address = { ...company.address?.toObject?.(), ...address };
+  if (invoiceSettings) company.invoiceSettings = { ...company.invoiceSettings?.toObject?.(), ...invoiceSettings };
   await company.save();
   res.json({ company });
 }

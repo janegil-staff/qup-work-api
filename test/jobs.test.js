@@ -62,7 +62,7 @@ describe(uri ? "customers and jobs with MongoDB" : "customers and jobs with the 
     const res = await api()
       .post("/api/customers")
       .set(auth(boss))
-      .send({ name: "Hansen Eiendom", orgNumber: "923 609 016", phone: "+47 900 00 000", address: { street: "Storgata 1", postcode: "0155", city: "Oslo" } });
+      .send({ name: "Hansen Eiendom", orgNumber: "923 609 016", phone: "+47 900 00 000", address: { street: "Storgata 1", postalCode: "0155", city: "Oslo" } });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.customer.type, "business");
     assert.equal(res.body.customer.orgNumber, "923609016");

@@ -84,7 +84,7 @@ export function jobReport({ company, job, workspace: ws, lang = "nb", now = new 
   doc.moveDown(0.8).fillColor("black").font("Helvetica-Bold").fontSize(14).text(`#${job.number} ${job.title}`);
   doc.moveDown(0.4);
   const a = job.address || {};
-  const address = [a.street, [a.postcode, a.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  const address = [a.street, [a.postalCode, a.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
   row(w.customer, [job.customer?.name, job.customer?.phone, job.customer?.email].filter(Boolean).join(" · "));
   row(w.address, address);
   row(w.planned, job.scheduledStart && [when(job.scheduledStart), job.scheduledEnd && when(job.scheduledEnd)].filter(Boolean).join(" – "));

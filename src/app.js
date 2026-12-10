@@ -6,6 +6,7 @@ import helmet from "helmet";
 import cors from "cors";
 import { env } from "./config/env.js";
 import routes from "./routes/index.js";
+import stripeWebhookRoutes from "./routes/stripeWebhook.routes.js";
 import { apiLimiter } from "./middleware/rateLimits.js";
 import { errorHandler, notFoundRoute } from "./middleware/errors.js";
 
@@ -17,6 +18,8 @@ export function createApp() {
   app.use(helmet());
   // The phone app sends no Origin header; browsers must be on the list (all allowed in development)
   app.use(cors({ origin: env.CORS_ORIGINS.length ? env.CORS_ORIGINS : !env.isProduction }));
+  // Stripe needs the raw body to check its signature, so this comes before the JSON parser
+  app.use("/api/stripe/webhook", stripeWebhookRoutes);
   app.use(express.json({ limit: "1mb" }));
   app.use("/api", apiLimiter);
 

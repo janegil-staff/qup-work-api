@@ -7,6 +7,9 @@ import companyRoutes from "./company.routes.js";
 import userRoutes from "./user.routes.js";
 import customerRoutes from "./customer.routes.js";
 import jobRoutes from "./job.routes.js";
+import invoiceRoutes from "./invoice.routes.js";
+import payRoutes from "./pay.routes.js";
+import stripeRoutes from "./stripe.routes.js";
 
 const router = Router();
 
@@ -17,5 +20,8 @@ router.use("/company", companyRoutes);
 router.use("/users", userRoutes);
 router.use("/customers", customerRoutes);
 router.use("/jobs", jobRoutes);
+router.use("/invoices", invoiceRoutes);
+router.use("/pay", payRoutes);
+router.use("/stripe", stripeRoutes);
 
 export default router;

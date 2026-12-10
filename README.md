@@ -2,7 +2,7 @@
 
 The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report.
+This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments.
 
 | Repository | What it is |
 | --- | --- |
@@ -25,11 +25,13 @@ This repository is the Node.js API. It is built step by step: step 1 laid the fo
 - **Photos:** the phone uploads straight to Cloudinary with a signature from the API, into the job's own folder. Images never pass through the API.
 - **The customer's signature:** drawn on the phone, offline too, and saved with the job.
 - **Job report as a PDF:** the job, customer, checklist, hours with totals, materials, notes, photos and the signature, in Norwegian or English.
+- **Invoices:** a draft from finished jobs (the hours at the company's hourly rate, and the materials to price), or with your own lines. Sending gives it its number, KID and due date and locks it and its jobs. Numbers have no gaps, since drafts get none. Mistakes are fixed with a credit note, not by deleting. VAT is worked out per rate. Invoice PDFs in Norwegian or English.
+- **Card payments:** each company connects its own Stripe account (Stripe Connect). The customer opens the link on the invoice, sees it without signing in and pays by card with Stripe Checkout; the webhook marks it paid. Bank payments are marked by hand.
 - **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
 
 ## Built with
 
-Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
+Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · Stripe · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
 
 ## Run it
 
@@ -64,7 +66,7 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | POST | `/api/auth/logout` | signed in | Sign out on every device |
 | GET, PATCH | `/api/me` | signed in | Your own details |
 | GET | `/api/company` | signed in | Your company |
-| PATCH | `/api/company` | owner | Change the company's details |
+| PATCH | `/api/company` | owner | Change the company's details and `invoiceSettings` |
 | GET | `/api/users`, `/api/users/:id` | signed in | The people in your company |
 | POST | `/api/users/invite` | owner, office | Invite someone as office or worker → `{ user, inviteToken }` |
 | POST | `/api/users/:id/reinvite` | owner, office | A new invite link |
@@ -86,6 +88,19 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | GET | `/api/jobs/:id/workspace` | on the job | Checklist, notes, hours (with totals per person), materials, photos and the signature, with names |
 | POST | `/api/jobs/:id/photos/sign` | on the job | A signed Cloudinary upload → `{ uploadUrl, fields }` |
 | GET | `/api/jobs/:id/report.pdf?lang=nb\|en` | on the job | The job report as a PDF |
+| GET | `/api/invoices?status=&type=&customer=&page=&limit=` | owner, office | Invoices, newest first. `status` takes a comma list; `overdue` means sent and past due |
+| POST | `/api/invoices` | owner, office | A draft: `{ customer, jobs?, lines?, note?, dueDays? }` |
+| GET, PATCH, DELETE | `/api/invoices/:id` | owner, office | One invoice; drafts can be changed and deleted |
+| POST | `/api/invoices/:id/send` | owner, office | Number, KID and due date; the jobs become invoiced |
+| POST | `/api/invoices/:id/credit` | owner, office | `{ reason }` → a credit note; the jobs are done again |
+| POST | `/api/invoices/:id/paid` | owner, office | `{ method: "bank" \| "other", paidAt? }` |
+| GET | `/api/invoices/:id/pdf?lang=nb\|en` | owner, office | The invoice or credit note as a PDF |
+| GET | `/api/pay/:token` | anyone with the link | The customer's view of the invoice |
+| GET | `/api/pay/:token/pdf` | anyone with the link | The PDF |
+| POST | `/api/pay/:token/checkout` | anyone with the link | Start a card payment → `{ url }` to Stripe Checkout |
+| POST | `/api/stripe/connect` | owner | A link to set up the company's Stripe account → `{ url }` |
+| GET | `/api/stripe/connect` | owner, office | Whether card payments are ready |
+| POST | `/api/stripe/webhook` | Stripe | Payments and account changes (signed) |
 
 Send the access token as `Authorization: Bearer <token>`.
 
@@ -159,19 +174,49 @@ Without coverage, keep the photo on the phone and upload it when back online; th
 
 The data is kept in MongoDB in fieldsync's collections (`sync_records`, `sync_ops`, `sync_counters`, `sync_pending`); their indexes are created at start-up.
 
+## Invoices
+
+Amounts are in øre (whole numbers): `89000` is 890,00 kr. A line is `{ description, quantity, unit?, unitPrice, vatRate }`, with `quantity` up to two decimals, `unitPrice` before VAT, and `vatRate` 25 (default), 15, 12 or 0.
+
+```
+draft ──send──► sent ──► paid (card through Stripe, or marked by hand)
+  │               │        │
+delete            └────────┴──credit──► credited  (+ a credit note with the next number)
+```
+
+Set the company's `invoiceSettings` first (`PATCH /api/company`):
+
+| Field | |
+| --- | --- |
+| `bankAccount` | Norwegian account number, checked with MOD11 |
+| `hourlyRate` | øre per hour, before VAT, for hours from jobs |
+| `paymentTermsDays` | days to pay (default 14); `dueDays` on an invoice overrides it |
+| `vatRegistered` | `false` gives lines from jobs 0 % VAT and drops "MVA" after the org number |
+| `useKid` | `true` only with a KID (OCR) agreement with the bank; then each invoice gets a KID with a MOD10 check digit, otherwise customers pay with the invoice number |
+
+A credited invoice that was paid by card is refunded in Stripe; Qup Work does not move money back.
+
+### Stripe
+
+1. In Stripe, turn on **Connect** and take the secret key (`STRIPE_SECRET_KEY`).
+2. Add a webhook to `https://<api>/api/stripe/webhook` for **Your account** and one for **Connected accounts**, both with `checkout.session.completed`, `checkout.session.async_payment_succeeded` and `account.updated`. Their signing secrets go in `STRIPE_WEBHOOK_SECRET` and `STRIPE_CONNECT_WEBHOOK_SECRET`.
+3. The company's owner calls `POST /api/stripe/connect` and finishes Stripe's sign-up. Once `chargesEnabled` is true, invoices show a pay link.
+
+`STRIPE_FEE_PERCENT` gives Qup Work a share of each card payment, if you want one.
+
 ## Project layout
 
 ```
 src/server.js        start-up: database, then the web server; clean shutdown
-src/config/          settings, the database, the fieldsync server
+src/config/          settings, the database, the fieldsync server, Stripe
 src/app.js           Express: security, parsing, routes, errors
 src/routes/          routes only
 src/controllers/     the logic for each route
-src/services/        the workspace for reading, and the PDF report
-src/models/          Company, User, Customer, Job, Counter (job numbers)
+src/services/        the workspace for reading, invoicing rules, and the PDF report and invoice
+src/models/          Company, User, Customer, Job, Invoice, Counter (job and invoice numbers)
 src/validation/      what each request must look like
 src/middleware/      sign-in and roles, validation, rate limits, errors
-src/utils/           tokens, organisation numbers, job status rules, workspace fields, Cloudinary, search, errors
+src/utils/           tokens, organisation numbers, bank accounts and KID, money and VAT, job status rules, workspace fields, Cloudinary, search, errors
 test/                tests, with an in-memory stand-in for the database
 ```
 

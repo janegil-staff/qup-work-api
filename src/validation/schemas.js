@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { normalizeOrgNumber } from "../utils/orgNumber.js";
+import { normalizeBankAccount } from "../utils/payments.js";
 import { ROLES } from "../models/User.js";
 
 const name = z.string().trim().min(1, "Required").max(120);
@@ -54,6 +55,23 @@ export const updateCompanySchema = z
         street: z.string().trim().max(120).optional(),
         postalCode: z.string().trim().max(12).optional(),
         city: z.string().trim().max(80).optional(),
+      })
+      .optional(),
+    invoiceSettings: z
+      .object({
+        bankAccount: z
+          .string()
+          .trim()
+          .transform((v, ctx) => {
+            const n = normalizeBankAccount(v);
+            if (!n) ctx.addIssue({ code: "custom", message: "Not a valid Norwegian bank account number" });
+            return n ?? v;
+          })
+          .optional(),
+        hourlyRate: z.number().int("In øre, a whole number").min(0).max(10_000_000).optional(),
+        paymentTermsDays: z.number().int().min(0).max(120).optional(),
+        vatRegistered: z.boolean().optional(),
+        useKid: z.boolean().optional(),
       })
       .optional(),
   })
@@ -161,3 +179,55 @@ export const listJobsQuery = z
   .refine((v) => !(v.from && v.to) || v.to > v.from, { message: "to must be after from", path: ["to"] });
 
 export const reportQuery = z.object({ lang: z.enum(["nb", "en"]).default("nb") });
+
+// ── Invoices ──
+
+const invoiceLine = z.object({
+  description: z.string().trim().min(1, "Required").max(300),
+  quantity: z
+    .number()
+    .min(-1_000_000)
+    .max(1_000_000)
+    .refine((q) => Math.abs(Math.round(q * 100) - q * 100) < 1e-6, "At most two decimals"),
+  unit: z.string().trim().max(20).optional(),
+  // øre, before VAT; negative for a discount
+  unitPrice: z.number().int("In øre, a whole number").min(-100_000_000_00).max(100_000_000_00),
+  vatRate: z.union([z.literal(0), z.literal(12), z.literal(15), z.literal(25)]).default(25),
+});
+
+export const createInvoiceSchema = z.object({
+  customer: objectId,
+  jobs: z.array(objectId).max(50).optional(),
+  lines: z.array(invoiceLine).max(200).optional(),
+  note: optionalText(1000),
+  dueDays: z.number().int().min(0).max(120).optional(),
+});
+
+export const updateInvoiceSchema = z
+  .object({
+    lines: z.array(invoiceLine).max(200).optional(),
+    note: optionalText(1000),
+    dueDays: z.number().int().min(0).max(120).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, "Nothing to change");
+
+export const creditInvoiceSchema = z.object({ reason: z.string().trim().min(1, "Say why the invoice is credited").max(500) });
+
+export const markPaidSchema = z.object({
+  method: z.enum(["bank", "other"]).default("bank"),
+  paidAt: when.optional(),
+});
+
+export const listInvoicesQuery = z.object({
+  status: z
+    .string()
+    .optional()
+    .transform((v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean) : undefined))
+    .pipe(z.array(z.enum(["draft", "sent", "paid", "credited", "overdue"])).optional()),
+  type: z.enum(["invoice", "credit"]).optional(),
+  customer: objectId.optional(),
+  page,
+  limit,
+});
+
+export const payTokenParam = z.object({ token: z.string().regex(/^[\w-]{20,64}$/, "Not a valid link") });

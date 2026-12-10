@@ -36,6 +36,15 @@ export const env = {
   CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || "",
   CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || "",
   CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || "",
+  // Stripe: the platform's secret key, and the signing secrets of the two webhook endpoints
+  // (one for the platform's own events, one for events from the companies' connected accounts)
+  STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY || "",
+  STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET || "",
+  STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET || "",
+  // Qup Work's share of each card payment, in percent (0 = nothing)
+  STRIPE_FEE_PERCENT: Number(process.env.STRIPE_FEE_PERCENT) || 0,
+  // The website, for links in invoices and back from Stripe
+  WEB_URL: (process.env.WEB_URL || "http://localhost:3000").replace(/\/$/, ""),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || "")
     .split(",")
     .map((s) => s.trim())
