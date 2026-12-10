@@ -5,6 +5,8 @@ import authRoutes from "./auth.routes.js";
 import meRoutes from "./me.routes.js";
 import companyRoutes from "./company.routes.js";
 import userRoutes from "./user.routes.js";
+import customerRoutes from "./customer.routes.js";
+import jobRoutes from "./job.routes.js";
 
 const router = Router();
 
@@ -13,5 +15,7 @@ router.use("/auth", authRoutes);
 router.use("/me", meRoutes);
 router.use("/company", companyRoutes);
 router.use("/users", userRoutes);
+router.use("/customers", customerRoutes);
+router.use("/jobs", jobRoutes);
 
 export default router;
