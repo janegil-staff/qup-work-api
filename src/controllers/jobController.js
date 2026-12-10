@@ -14,7 +14,7 @@ const isWorker = (req) => req.user.role === "worker";
 const isAssignee = (job, user) => job.assignees.some((a) => String(a) === String(user._id));
 
 /** The job, if it is in the user's company and (for workers) assigned to them. */
-async function findJob(req, id) {
+export async function findJob(req, id) {
   const job = await Job.findOne({ _id: id, company: req.companyId });
   if (!job || (isWorker(req) && !isAssignee(job, req.user))) throw notFound("JOB_NOT_FOUND", "No such job");
   return job;

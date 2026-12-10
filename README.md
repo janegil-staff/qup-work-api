@@ -2,7 +2,7 @@
 
 The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs.
+This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline.
 
 | Repository | What it is |
 | --- | --- |
@@ -21,6 +21,7 @@ This repository is the Node.js API. It is built step by step: step 1 laid the fo
 - **Jobs:** each company numbers its jobs 1, 2, 3 … A job has a customer, an address (the customer's by default), a time and the people on it. With a time and people it is scheduled at once, otherwise it is a draft.
 - **Double bookings:** if someone is already on another job at the same time, the answer carries a `DOUBLE_BOOKED` warning. The office decides; nothing is blocked.
 - **Who sees what:** owner and office see and plan all jobs. Workers see only the jobs they are on, and may start and finish them.
+- **Job workspace, offline:** each job has a checklist, notes, hours and materials. Phones write them without coverage and sync later with [fieldsync](https://www.npmjs.com/package/fieldsync). Two people editing the same item offline both keep their changes, field by field. Every field is checked on the server; a bad value is parked on the phone instead of retried forever. An invoiced job is locked.
 - **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
 
 ## Built with
@@ -77,6 +78,9 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | PATCH | `/api/jobs/:id` | owner, office | Change details, time (`null` clears it) or people → `{ job, warnings }` |
 | POST | `/api/jobs/:id/status` | signed in | `{ status, reason? }` — move the job on (see below) |
 | DELETE | `/api/jobs/:id` | owner, office | Delete a draft or cancelled job |
+| POST | `/api/jobs/:id/sync` | on the job | fieldsync: `{ ops }` → `{ results }` |
+| GET | `/api/jobs/:id/changes?since=` | on the job | fieldsync: `{ changes, cursor, more }` |
+| GET | `/api/jobs/:id/workspace` | on the job | Checklist, notes, hours (with totals per person) and materials, with names |
 
 Send the access token as `Authorization: Bearer <token>`.
 
@@ -94,17 +98,58 @@ draft ──► scheduled ──► in_progress ──► done ──► invoice
 - **Workers** may only start (scheduled → in progress) and finish (in progress → done) jobs they are on. Everything else is for the owner and office.
 - Every change is kept in the job's `history`, with who made it and when.
 
+## The job workspace
+
+Each job is its own fieldsync tenant, so a phone only ever gets the jobs it may see. "On the job" above means owner and office, and workers on that job.
+
+| Collection | Fields |
+| --- | --- |
+| `checklist` | `text`, `done`, `order`, `doneBy` (user id), `doneAt` |
+| `notes` | `text`, `author` (user id), `createdAt` |
+| `hours` | `user` (user id), `date` (`YYYY-MM-DD`), `minutes` (1–1440), `note` |
+| `materials` | `name`, `quantity`, `unit`, `note` |
+
+In the app, one replica per job:
+
+```js
+// lib/jobSync.js
+import { createReplica, createSync } from "fieldsync";
+
+export async function openJob(jobId, { storage, api, headers }) {
+  const replica = await createReplica({ storage, key: `job:${jobId}` });
+  const sync = createSync({
+    queue: replica.queue,
+    send: async (ops) => {
+      const res = await fetch(`${api}/jobs/${jobId}/sync`, { method: "POST", headers: await headers(), body: JSON.stringify({ ops }) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()).results;
+    },
+    pull: () => replica.pull(async (cursor) => {
+      const res = await fetch(`${api}/jobs/${jobId}/changes?since=${cursor ?? ""}`, { headers: await headers() });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }),
+  });
+  return { replica, sync };
+}
+
+// replica.put("hours", id, { user: me.id, date: "2027-01-05", minutes: 240 })
+```
+
+The data is kept in MongoDB in fieldsync's collections (`sync_records`, `sync_ops`, `sync_counters`, `sync_pending`); their indexes are created at start-up.
+
 ## Project layout
 
 ```
 src/server.js        start-up: database, then the web server; clean shutdown
+src/config/          settings, the database, the fieldsync server
 src/app.js           Express: security, parsing, routes, errors
 src/routes/          routes only
 src/controllers/     the logic for each route
 src/models/          Company, User, Customer, Job, Counter (job numbers)
 src/validation/      what each request must look like
 src/middleware/      sign-in and roles, validation, rate limits, errors
-src/utils/           tokens, organisation numbers, job status rules, search, errors
+src/utils/           tokens, organisation numbers, job status rules, workspace fields, search, errors
 test/                tests, with an in-memory stand-in for the database
 ```
 

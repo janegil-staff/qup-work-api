@@ -2,6 +2,7 @@
 // The MongoDB connection.
 
 import mongoose from "mongoose";
+import { prepareSync } from "./sync.js";
 
 // Fail at once instead of waiting when the database is not connected
 mongoose.set("bufferCommands", false);
@@ -12,6 +13,7 @@ export async function connectDb(uri) {
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
   // Make sure unique indexes exist before the first request
   await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  await prepareSync();
   return mongoose.connection;
 }
 
