@@ -1,0 +1,84 @@
+# Qup Work – API
+
+The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
+
+This repository is the Node.js API. It is built step by step; this is step 1, the foundation.
+
+| Repository | What it is |
+| --- | --- |
+| **qupwork-api** (this one) | The API |
+| qupwork-app | The iPhone and Android app (coming) |
+| qupwork-web | The website and the office's web app (coming) |
+
+## What's in it so far
+
+- **Companies:** a firm registers with its name and, in Norway, its organisation number (checked with the MOD11 check digit).
+- **People and roles:** the **owner** runs the company account, **office** staff plan and invite, and **workers** do the jobs. Every request is limited to the user's own company.
+- **Invites:** the owner or office invites people by email; they accept with a link and choose a password. Invites expire after 7 days and can be sent again.
+- **Sign-in:** email and password, a short-lived access token and a refresh token. Changing someone's role, turning them off or signing out ends their sessions at once, on every device.
+- **Safety:** passwords hashed with bcrypt, the same answer for a wrong email and a wrong password, at least one active owner always, rate limits on sign-in, Helmet and CORS.
+- **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
+
+## Built with
+
+Node.js 20+ · Express 5 · MongoDB with Mongoose · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
+
+## Run it
+
+```bash
+cp .env.example .env     # set MONGODB_URI and JWT_SECRET
+npm install
+npm run dev              # http://localhost:4000/api
+```
+
+`GET /api/health` answers 200 when the database is connected.
+
+## Tests
+
+```bash
+npm test
+```
+
+The tests cover the flow from registering a company to keeping companies apart. Without `MONGODB_URI` they run against an in-memory stand-in for the database calls; with it, against a real MongoDB in a temporary database that is dropped afterwards:
+
+```bash
+MONGODB_URI="mongodb://127.0.0.1:27017" npm test
+```
+
+## API
+
+| Method | Path | Who | What |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | anyone | A new company and its owner → `{ user, company, accessToken, refreshToken }` |
+| POST | `/api/auth/login` | anyone | Sign in |
+| POST | `/api/auth/refresh` | anyone | New tokens for a refresh token |
+| POST | `/api/auth/accept-invite` | anyone | Accept an invite with its token and a password |
+| POST | `/api/auth/logout` | signed in | Sign out on every device |
+| GET, PATCH | `/api/me` | signed in | Your own details |
+| GET | `/api/company` | signed in | Your company |
+| PATCH | `/api/company` | owner | Change the company's details |
+| GET | `/api/users`, `/api/users/:id` | signed in | The people in your company |
+| POST | `/api/users/invite` | owner, office | Invite someone as office or worker → `{ user, inviteToken }` |
+| POST | `/api/users/:id/reinvite` | owner, office | A new invite link |
+| PATCH | `/api/users/:id` | owner | Change role, status (active or disabled), name or phone |
+| DELETE | `/api/users/:id` | owner, office | Remove an invite that was never accepted |
+
+Send the access token as `Authorization: Bearer <token>`.
+
+## Project layout
+
+```
+src/server.js        start-up: database, then the web server; clean shutdown
+src/app.js           Express: security, parsing, routes, errors
+src/routes/          routes only
+src/controllers/     the logic for each route
+src/models/          Company, User
+src/validation/      what each request must look like
+src/middleware/      sign-in and roles, validation, rate limits, errors
+src/utils/           tokens, organisation numbers, errors
+test/                tests, with an in-memory stand-in for the database
+```
+
+---
+
+© Qup DA. All rights reserved.
