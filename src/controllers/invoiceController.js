@@ -10,6 +10,7 @@ import { badRequest, notFound } from "../utils/httpError.js";
 import { invoiceTotals } from "../utils/money.js";
 import { creditInvoice, issueInvoice, jobsToInvoice, linesFromJobs } from "../services/invoiceService.js";
 import { invoicePdf } from "../services/invoicePdf.js";
+import { emailInvoice } from "../services/notify.js";
 
 const payUrl = (inv) => `${env.WEB_URL}/pay/${inv.payToken}`;
 const canPayByCard = (company) => Boolean(company?.stripe?.accountId && company.stripe.chargesEnabled);
@@ -129,12 +130,37 @@ export async function deleteInvoice(req, res) {
   res.status(204).end();
 }
 
-/** POST /api/invoices/:id/send — gives the draft its number and KID and locks it. (Emailing comes later.) */
+/**
+ * Starts emailing an invoice, reminder or credit note to `to` in the background, and notes it
+ * on the invoice: status "sending", then "sent" or "failed"; "skipped" without an address.
+ */
+async function startEmail(invoice, to, kind) {
+  invoice.email = to ? { to, status: "sending", at: new Date() } : { status: "skipped", at: new Date() };
+  await invoice.save();
+  if (to) emailInvoice(invoice._id, to, kind, { pdfData: (inv) => pdfData(inv, inv.company) });
+}
+
+/** POST /api/invoices/:id/send — { email?, to? }: number, KID and due date; then emailed to the customer with the PDF. */
 export async function sendInvoice(req, res) {
   const invoice = await findInvoice(req, req.valid.params.id);
   if (invoice.status !== "draft") throw badRequest("ALREADY_SENT", "This invoice has been sent");
   const [company, customer] = await Promise.all([findCompany(req), findCustomer(req, invoice.customer)]);
   await issueInvoice(invoice, { company, customer, user: req.user });
+  const { email, to } = req.valid.body;
+  await startEmail(invoice, email ? (to ?? customer.email) : null, "invoice");
+  const [out] = await present([invoice]);
+  res.json({ invoice: out });
+}
+
+/** POST /api/invoices/:id/remind — { to? }: emails a reminder for a sent, unpaid invoice. */
+export async function remindInvoice(req, res) {
+  const invoice = await findInvoice(req, req.valid.params.id);
+  if (invoice.type !== "invoice" || invoice.status !== "sent") throw badRequest("CANNOT_REMIND", "Only sent, unpaid invoices get reminders");
+  const customer = await Customer.findById(invoice.customer);
+  const to = req.valid.body.to ?? customer?.email ?? invoice.buyer?.email;
+  if (!to) throw badRequest("NO_EMAIL", "The customer has no email address; give one with `to`");
+  invoice.reminders.push({ at: new Date(), to });
+  await startEmail(invoice, to, "reminder");
   const [out] = await present([invoice]);
   res.json({ invoice: out });
 }
@@ -145,7 +171,10 @@ export async function creditInvoiceRoute(req, res) {
   if (invoice.type !== "invoice" || !["sent", "paid"].includes(invoice.status)) {
     throw badRequest("CANNOT_CREDIT", "Only sent or paid invoices can be credited");
   }
-  const credit = await creditInvoice(invoice, { reason: req.valid.body.reason, user: req.user });
+  const { reason, email, to } = req.valid.body;
+  const credit = await creditInvoice(invoice, { reason, user: req.user });
+  const customer = await Customer.findById(invoice.customer);
+  await startEmail(credit, email ? (to ?? customer?.email ?? null) : null, "credit");
   const [inv, note] = await present([invoice, credit]);
   res.status(201).json({ invoice: inv, credit: note });
 }

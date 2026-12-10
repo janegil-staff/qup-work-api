@@ -24,6 +24,8 @@ const customerSchema = new mongoose.Schema(
     phone: { type: String, trim: true, maxlength: 30 },
     address: { type: addressSchema, default: () => ({}) },
     notes: { type: String, trim: true, maxlength: 2000 },
+    // language for quotes, invoices, reports and emails to this customer
+    language: { type: String, enum: ["nb", "en"], default: "nb" },
     archived: { type: Boolean, default: false },
   },
   { timestamps: true },

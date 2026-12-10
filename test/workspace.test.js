@@ -23,6 +23,7 @@ import { signParams } from "../src/utils/cloudinary.js";
 import { env } from "../src/config/env.js";
 import { pdfText } from "./helpers/pdfText.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -104,6 +105,7 @@ describe(uri ? "job workspace with MongoDB" : "job workspace with the in-memory 
     ).body.job;
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

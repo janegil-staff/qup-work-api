@@ -27,6 +27,8 @@ const quoteSchema = new mongoose.Schema(
     buyer: partySchema,
     totals: { net: Number, vat: Number, gross: Number, byRate: [{ _id: false, rate: Number, base: Number, vat: Number }] },
     sentAt: Date,
+    // the last email about it: to whom, and whether it went
+    email: { _id: false, to: String, status: { type: String, enum: ["sending", "sent", "failed", "skipped"] }, at: Date, error: String },
     // the customer's answer
     acceptedAt: Date,
     acceptedBy: { type: String, trim: true, maxlength: 120 },

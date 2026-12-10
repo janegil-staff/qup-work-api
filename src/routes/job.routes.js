@@ -5,8 +5,8 @@ import { requireAuth, requireRole } from "../middleware/auth.js";
 import { requirePlan } from "../middleware/plan.js";
 import { validate } from "../middleware/validate.js";
 import { getWorkspace, pushWorkspace, signPhotoUpload, workspaceChanges } from "../controllers/workspaceController.js";
-import { getJobReport } from "../controllers/reportController.js";
-import { createJobSchema, idParam, jobStatusSchema, listJobsQuery, reportQuery, updateJobSchema } from "../validation/schemas.js";
+import { getJobReport, sendJobReport } from "../controllers/reportController.js";
+import { createJobSchema, idParam, jobStatusSchema, emailOptions, listJobsQuery, reportQuery, updateJobSchema } from "../validation/schemas.js";
 
 const router = Router();
 
@@ -22,6 +22,7 @@ router.get("/:id/changes", validate(idParam, "params"), workspaceChanges);
 router.get("/:id/workspace", validate(idParam, "params"), getWorkspace);
 router.post("/:id/photos/sign", validate(idParam, "params"), signPhotoUpload);
 router.get("/:id/report.pdf", validate(idParam, "params"), validate(reportQuery, "query"), getJobReport);
+router.post("/:id/report/send", requireRole("owner", "office"), validate(idParam, "params"), validate(emailOptions), sendJobReport);
 router.delete("/:id", requireRole("owner", "office"), validate(idParam, "params"), deleteJob);
 
 export default router;

@@ -8,6 +8,7 @@ import { env } from "../config/env.js";
 import { stripe } from "../config/stripe.js";
 import { badRequest, notFound } from "../utils/httpError.js";
 import { subscriptionChanged, subscriptionCheckoutDone } from "./billingController.js";
+import { invoicePaid } from "../services/notify.js";
 
 const status = (company) => ({
   connected: Boolean(company.stripe?.accountId),
@@ -80,6 +81,7 @@ async function sessionPaid(session, account) {
     stripePaymentIntent: typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id,
   };
   await invoice.save();
+  invoicePaid(invoice);
 }
 
 async function accountUpdated(account) {

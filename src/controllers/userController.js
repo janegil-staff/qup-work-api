@@ -3,6 +3,8 @@
 // Every query is limited to the signed-in user's company.
 
 import { User } from "../models/User.js";
+import { Company } from "../models/Company.js";
+import { emailInvite } from "../services/notify.js";
 import { env } from "../config/env.js";
 import { randomToken } from "../utils/tokens.js";
 import { badRequest, conflict, forbidden, notFound } from "../utils/httpError.js";
@@ -25,7 +27,7 @@ export async function getUser(req, res) {
  * share the link; sending it by email comes in a later step.
  */
 export async function inviteUser(req, res) {
-  const { name, email, role, phone } = req.valid.body;
+  const { name, email, role, phone, language } = req.valid.body;
   const existing = await User.findOne({ email });
   if (existing) throw conflict("EMAIL_IN_USE", "That email address already has an account");
 
@@ -36,12 +38,16 @@ export async function inviteUser(req, res) {
     email,
     phone,
     role,
+    language,
     status: "invited",
     inviteTokenHash: hash,
     inviteExpiresAt: new Date(Date.now() + env.INVITE_TTL_DAYS * 24 * 60 * 60 * 1000),
     invitedBy: req.user._id,
   });
-  res.status(201).json({ user, inviteToken: token });
+  const company = await Company.findById(req.companyId);
+  emailInvite({ user, token, inviter: req.user, companyName: company?.name });
+  // the token is also returned, so the office can share the link another way
+  res.status(201).json({ user, inviteToken: token, emailedTo: user.email });
 }
 
 /** POST /api/users/:id/reinvite — a new invite link for someone who hasn't accepted yet. */
@@ -53,7 +59,9 @@ export async function reinviteUser(req, res) {
   user.inviteTokenHash = hash;
   user.inviteExpiresAt = new Date(Date.now() + env.INVITE_TTL_DAYS * 24 * 60 * 60 * 1000);
   await user.save();
-  res.json({ user, inviteToken: token });
+  const company = await Company.findById(req.companyId);
+  emailInvite({ user, token, inviter: req.user, companyName: company?.name });
+  res.json({ user, inviteToken: token, emailedTo: user.email });
 }
 
 /**

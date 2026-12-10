@@ -17,9 +17,13 @@ function clone(v) {
   return v;
 }
 
+/** A value from an update, without Mongoose's wrappers (sub-documents point back at their parent). */
+const bare = (v) => (v && typeof v.toObject === "function" ? v.toObject() : Array.isArray(v) ? v.map(bare) : v);
 const plain = (v) => (v instanceof ObjectId ? String(v) : v instanceof Date ? v.getTime() : v);
 const same = (a, b) => plain(a) === plain(b) || ((a === null || a === undefined) && (b === null || b === undefined));
-const get = (doc, path) => path.split(".").reduce((o, k) => (o === null || o === undefined ? undefined : o[k]), doc);
+// "a.b" reads into objects, and into every element of an array (as MongoDB does)
+const get = (doc, path) =>
+  path.split(".").reduce((o, k) => (o === null || o === undefined ? undefined : Array.isArray(o) && !/^\d+$/.test(k) ? o.map((e) => e?.[k]) : o[k]), doc);
 
 function compare(value, op, x) {
   const v = plain(value);
@@ -155,7 +159,7 @@ export function useFakeModels(models, uniques = {}) {
       const d = all().find((x) => matches(x, filter));
       if (!d) return { matchedCount: 0 };
       for (const [k, by] of Object.entries(update.$inc || {})) d[k] = (d[k] ?? 0) + by;
-      for (const [k, v] of Object.entries(update.$set || {})) d[k] = v;
+      for (const [k, v] of Object.entries(update.$set || {})) d[k] = clone(bare(v));
       return { matchedCount: 1 };
     };
     Model.findOneAndUpdate = (filter, update, options = {}) =>
@@ -168,7 +172,7 @@ export function useFakeModels(models, uniques = {}) {
           store.set(String(d._id), d);
         }
         for (const [k, by] of Object.entries(update.$inc || {})) d[k] = (d[k] ?? 0) + by;
-        for (const [k, v] of Object.entries(update.$set || {})) d[k] = v;
+        for (const [k, v] of Object.entries(update.$set || {})) d[k] = clone(bare(v));
         return hydrate(d);
       });
   }

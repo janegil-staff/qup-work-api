@@ -18,6 +18,7 @@ import {
   acceptQuoteSchema,
   createQuoteSchema,
   declineQuoteSchema,
+  emailOptions,
   idParam,
   listQuotesQuery,
   reportQuery,
@@ -32,7 +33,7 @@ router.post("/", validate(createQuoteSchema), createQuote);
 router.get("/:id", validate(idParam, "params"), getQuote);
 router.patch("/:id", validate(idParam, "params"), validate(updateQuoteSchema), updateQuote);
 router.delete("/:id", validate(idParam, "params"), deleteQuote);
-router.post("/:id/send", validate(idParam, "params"), sendQuote);
+router.post("/:id/send", validate(idParam, "params"), validate(emailOptions), sendQuote);
 router.post("/:id/accept", validate(idParam, "params"), validate(acceptQuoteSchema), acceptQuoteRoute);
 router.post("/:id/decline", validate(idParam, "params"), validate(declineQuoteSchema), declineQuoteRoute);
 router.get("/:id/pdf", validate(idParam, "params"), validate(reportQuery, "query"), getQuotePdf);

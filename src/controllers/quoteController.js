@@ -9,6 +9,7 @@ import { badRequest, notFound } from "../utils/httpError.js";
 import { invoiceTotals } from "../utils/money.js";
 import { acceptQuote, declineQuote, issueQuote } from "../services/quoteService.js";
 import { invoicePdf } from "../services/invoicePdf.js";
+import { emailQuote } from "../services/notify.js";
 
 export const quoteUrl = (quote) => `${env.WEB_URL}/quote/${quote.token}`;
 
@@ -94,6 +95,11 @@ export async function sendQuote(req, res) {
   if (quote.status !== "draft") throw badRequest("ALREADY_SENT", "This quote has been sent");
   const [company, customer] = await Promise.all([Company.findById(req.companyId), findCustomer(req, quote.customer)]);
   await issueQuote(quote, { company, customer });
+  const { email, to } = req.valid.body;
+  const address = email ? (to ?? customer.email) : null;
+  quote.email = address ? { to: address, status: "sending", at: new Date() } : { status: "skipped", at: new Date() };
+  await quote.save();
+  if (address) emailQuote(quote._id, address, { pdfData: quotePdfData, url: quoteUrl });
   const [out] = await present([quote]);
   res.json({ quote: out });
 }

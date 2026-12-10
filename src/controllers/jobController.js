@@ -9,6 +9,7 @@ import { nextNumber } from "../models/Counter.js";
 import { badRequest, forbidden, notFound } from "../utils/httpError.js";
 import { transitionProblem } from "../utils/jobStatus.js";
 import { containsAny } from "../utils/search.js";
+import { jobAssigned, jobCancelled, jobDone, jobRescheduled } from "../services/notify.js";
 
 const isWorker = (req) => req.user.role === "worker";
 const isAssignee = (job, user) => job.assignees.some((a) => String(a) === String(user._id));
@@ -118,6 +119,7 @@ export async function createJob(req, res) {
   job.status = job.scheduledStart && job.assignees.length ? "scheduled" : "draft";
   job.history.push({ status: job.status, by: req.user._id });
   await job.save();
+  jobAssigned(job, job.assignees, req.user._id);
   const [out] = await withRefs(req, [job]);
   res.status(201).json({ job: out, warnings: await overlaps(req, job) });
 }
@@ -128,6 +130,7 @@ export async function updateJob(req, res) {
   if (job.status === "invoiced") throw badRequest("JOB_LOCKED", "An invoiced job can't be changed");
   const changes = req.valid.body;
   const assignees = await checkRefs(req, changes);
+  const before = { people: new Set(job.assignees.map(String)), start: job.scheduledStart?.getTime(), end: job.scheduledEnd?.getTime() };
   const { address, scheduledStart, scheduledEnd, ...rest } = changes;
   Object.assign(job, rest);
   if (assignees) job.assignees = assignees;
@@ -143,6 +146,14 @@ export async function updateJob(req, res) {
     job.history.push({ status: "draft", by: req.user._id, note: "no time or no people" });
   }
   await job.save();
+  // tell people who were put on the job, and those already on it if the time moved
+  if (!["done", "invoiced", "cancelled"].includes(job.status)) {
+    const added = job.assignees.filter((a) => !before.people.has(String(a)));
+    const stayed = job.assignees.filter((a) => before.people.has(String(a)));
+    const moved = job.scheduledStart?.getTime() !== before.start || job.scheduledEnd?.getTime() !== before.end;
+    if (added.length) jobAssigned(job, added, req.user._id);
+    if (moved && stayed.length) jobRescheduled(job, stayed, req.user._id);
+  }
   const [out] = await withRefs(req, [job]);
   res.json({ job: out, warnings: await overlaps(req, job) });
 }
@@ -165,6 +176,8 @@ export async function changeStatus(req, res) {
   job.status = status;
   job.history.push({ status, at: now, by: req.user._id, note: reason });
   await job.save();
+  if (status === "cancelled") jobCancelled(job, req.user._id);
+  if (status === "done") jobDone(job, req.user);
   const [out] = await withRefs(req, [job]);
   res.json({ job: out });
 }

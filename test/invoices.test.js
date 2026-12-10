@@ -25,6 +25,7 @@ import { Invoice } from "../src/models/Invoice.js";
 import { kidFor } from "../src/utils/payments.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
 import { pdfText } from "./helpers/pdfText.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 
@@ -112,6 +113,7 @@ describe(uri ? "invoices with MongoDB" : "invoices with the in-memory stand-ins"
     await api().post(`/api/jobs/${job.id}/status`).set(auth(ola)).send({ status: "in_progress" });
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

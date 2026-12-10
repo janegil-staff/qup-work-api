@@ -5,6 +5,7 @@ import { Quote } from "../models/Quote.js";
 import { notFound } from "../utils/httpError.js";
 import { acceptQuote, declineQuote } from "../services/quoteService.js";
 import { invoicePdf } from "../services/invoicePdf.js";
+import { quoteAnswered } from "../services/notify.js";
 import { quotePdfData } from "./quoteController.js";
 
 async function byToken(token) {
@@ -35,7 +36,8 @@ export async function getPublicQuotePdf(req, res) {
 /** POST /api/quote/:token/accept — { name } */
 export async function acceptByLink(req, res) {
   const quote = await byToken(req.valid.params.token);
-  await acceptQuote(quote, { name: req.valid.body.name, via: "link" });
+  const { job } = await acceptQuote(quote, { name: req.valid.body.name, via: "link" });
+  quoteAnswered(quote, job.number);
   res.json({ quote: view(quote) });
 }
 
@@ -43,5 +45,6 @@ export async function acceptByLink(req, res) {
 export async function declineByLink(req, res) {
   const quote = await byToken(req.valid.params.token);
   await declineQuote(quote, { reason: req.valid.body.reason, via: "link" });
+  quoteAnswered(quote);
   res.json({ quote: view(quote) });
 }

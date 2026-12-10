@@ -15,6 +15,7 @@ import { Customer } from "../src/models/Customer.js";
 import { Job } from "../src/models/Job.js";
 import { Counter } from "../src/models/Counter.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 
@@ -53,6 +54,7 @@ describe(uri ? "customers and jobs with MongoDB" : "customers and jobs with the 
     siv = await addWorker("Siv", "siv@jobs.no");
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

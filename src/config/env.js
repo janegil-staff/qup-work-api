@@ -45,6 +45,11 @@ export const env = {
   STRIPE_PRICE_ID: process.env.STRIPE_PRICE_ID || "",
   // Qup Work's share of each card payment, in percent (0 = nothing)
   STRIPE_FEE_PERCENT: Number(process.env.STRIPE_FEE_PERCENT) || 0,
+  // Email through Resend (resend.com); without a key, emails are only logged
+  RESEND_API_KEY: process.env.RESEND_API_KEY || "",
+  MAIL_FROM: process.env.MAIL_FROM || "Qup Work <noreply@qupwork.no>",
+  // Push through Expo; the access token is only needed if "enhanced push security" is on
+  EXPO_ACCESS_TOKEN: process.env.EXPO_ACCESS_TOKEN || "",
   // The website, for links in invoices and back from Stripe
   WEB_URL: (process.env.WEB_URL || "http://localhost:3000").replace(/\/$/, ""),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || "")

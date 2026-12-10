@@ -19,6 +19,7 @@ import { Job } from "../src/models/Job.js";
 import { Counter } from "../src/models/Counter.js";
 import { planFromStripe, planStatus } from "../src/utils/plan.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 
@@ -82,6 +83,7 @@ describe(uri ? "billing with MongoDB" : "billing with the in-memory stand-ins", 
     await Company.updateOne({ _id: kari.company.id }, { $set: { trialEndsAt: new Date(Date.now() - 86_400_000) } });
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

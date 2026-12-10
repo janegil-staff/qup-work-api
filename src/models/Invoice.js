@@ -70,6 +70,9 @@ const invoiceSchema = new mongoose.Schema(
     // the customer's link to see and pay the invoice, without signing in
     payToken: { type: String, default: () => crypto.randomBytes(24).toString("base64url") },
     sentAt: Date,
+    // the last email about it: to whom, and whether it went
+    email: { _id: false, to: String, status: { type: String, enum: ["sending", "sent", "failed", "skipped"] }, at: Date, error: String },
+    reminders: [{ _id: false, at: Date, to: String }],
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true },

@@ -2,7 +2,7 @@
 
 The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments, step 5b quotes and the Qup Work subscription.
+This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report, step 5 invoices and card payments, step 5b quotes and the Qup Work subscription, step 6 emails and push messages.
 
 | Repository | What it is |
 | --- | --- |
@@ -29,12 +29,14 @@ This repository is the Node.js API. It is built step by step: step 1 laid the fo
 - **Quotes:** drafts with lines, sent with a number and a valid-until date. The customer accepts or declines with the link in the quote (or by phone, and the office records it). An accepted quote becomes a job, and can be invoiced at its fixed price.
 - **Card payments:** each company connects its own Stripe account (Stripe Connect). The customer opens the link on the invoice, sees it without signing in and pays by card with Stripe Checkout; the webhook marks it paid. Bank payments are marked by hand.
 - **Subscription:** 30 days' trial without a card, then a subscription through Stripe Checkout, managed in Stripe's customer portal. Without a plan, a company can still read everything but not change anything; phones keep their changes until the plan is back.
+- **Emails:** invoices, reminders, credit notes, quotes and job reports go to the customer with the PDF attached, in the customer's language, from "Company via Qup Work" with replies going to the company. Invites go to new colleagues. Every invoice and quote records whether its email went.
+- **Push messages:** workers get a push when they are put on a job, when its time changes and when it is cancelled. The office gets one when a worker finishes, when a customer answers a quote and when an invoice is paid by card. In Norwegian or English, as each person chooses.
 - **PDFs in every alphabet:** the PDFs embed DejaVu Sans, so Polish, Lithuanian and Cyrillic names, and signs like m², come out right.
 - **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
 
 ## Built with
 
-Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · Stripe · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
+Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · Stripe · Resend · Expo push · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
 
 ## Run it
 
@@ -67,12 +69,13 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | POST | `/api/auth/refresh` | anyone | New tokens for a refresh token |
 | POST | `/api/auth/accept-invite` | anyone | Accept an invite with its token and a password |
 | POST | `/api/auth/logout` | signed in | Sign out on every device |
-| GET, PATCH | `/api/me` | signed in | Your own details |
+| GET, PATCH | `/api/me` | signed in | Your own details, and `language` (`nb` or `en`) for emails and push |
+| POST, DELETE | `/api/me/push-tokens` | signed in | `{ token }`: this phone's Expo push token, on and off |
 | GET | `/api/company` | signed in | Your company |
 | PATCH | `/api/company` | owner | Change the company's details and `invoiceSettings` |
 | GET | `/api/users`, `/api/users/:id` | signed in | The people in your company |
-| POST | `/api/users/invite` | owner, office | Invite someone as office or worker → `{ user, inviteToken }` |
-| POST | `/api/users/:id/reinvite` | owner, office | A new invite link |
+| POST | `/api/users/invite` | owner, office | Invite someone as office or worker, by email → `{ user, inviteToken, emailedTo }` |
+| POST | `/api/users/:id/reinvite` | owner, office | A new invite link, emailed again |
 | PATCH | `/api/users/:id` | owner | Change role, status (active or disabled), name or phone |
 | DELETE | `/api/users/:id` | owner, office | Remove an invite that was never accepted |
 | GET | `/api/customers?q=&archived=&page=&limit=` | owner, office | Customers, by name |
@@ -91,17 +94,19 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | GET | `/api/jobs/:id/workspace` | on the job | Checklist, notes, hours (with totals per person), materials, photos and the signature, with names |
 | POST | `/api/jobs/:id/photos/sign` | on the job | A signed Cloudinary upload → `{ uploadUrl, fields }` |
 | GET | `/api/jobs/:id/report.pdf?lang=nb\|en` | on the job | The job report as a PDF |
+| POST | `/api/jobs/:id/report/send` | owner, office | `{ to? }`: email the report to the customer |
 | GET | `/api/invoices?status=&type=&customer=&page=&limit=` | owner, office | Invoices, newest first. `status` takes a comma list; `overdue` means sent and past due |
 | POST | `/api/invoices` | owner, office | A draft: `{ customer, jobs?, lines?, note?, dueDays? }` |
 | GET, PATCH, DELETE | `/api/invoices/:id` | owner, office | One invoice; drafts can be changed and deleted |
-| POST | `/api/invoices/:id/send` | owner, office | Number, KID and due date; the jobs become invoiced |
-| POST | `/api/invoices/:id/credit` | owner, office | `{ reason }` → a credit note; the jobs are done again |
+| POST | `/api/invoices/:id/send` | owner, office | `{ email?, to? }`: number, KID and due date; the jobs become invoiced; emailed to the customer |
+| POST | `/api/invoices/:id/remind` | owner, office | `{ to? }`: email a reminder for a sent, unpaid invoice |
+| POST | `/api/invoices/:id/credit` | owner, office | `{ reason, email?, to? }` → a credit note, emailed; the jobs are done again |
 | POST | `/api/invoices/:id/paid` | owner, office | `{ method: "bank" \| "other", paidAt? }` |
 | GET | `/api/invoices/:id/pdf?lang=nb\|en` | owner, office | The invoice or credit note as a PDF |
 | GET | `/api/quotes?status=&customer=&page=&limit=` | owner, office | Quotes, newest first; `status` also takes `expired` |
 | POST | `/api/quotes` | owner, office | A draft: `{ customer, title, description?, lines?, note?, validDays? }` |
 | GET, PATCH, DELETE | `/api/quotes/:id` | owner, office | One quote; drafts can be changed and deleted |
-| POST | `/api/quotes/:id/send` | owner, office | Number and valid-until date |
+| POST | `/api/quotes/:id/send` | owner, office | `{ email?, to? }`: number and valid-until date; emailed to the customer |
 | POST | `/api/quotes/:id/accept` | owner, office | `{ name }`: the customer said yes by phone → `{ quote, job }` |
 | POST | `/api/quotes/:id/decline` | owner, office | `{ reason? }` |
 | GET | `/api/quotes/:id/pdf?lang=nb\|en` | owner, office | The quote as a PDF |
@@ -225,6 +230,24 @@ A credited invoice that was paid by card is refunded in Stripe; Qup Work does no
 
 `STRIPE_FEE_PERCENT` gives Qup Work a share of each card payment, if you want one.
 
+## Emails and push
+
+Emails go through [Resend](https://resend.com): set `RESEND_API_KEY`, and verify the domain of `MAIL_FROM` in Resend. Without a key, emails are only written to the log, so development needs no mail account.
+
+When sending an invoice or a quote, `{ "email": false }` skips the email and `{ "to": "…" }` sends it elsewhere. The invoice's or quote's `email` field then shows `sending`, `sent`, `failed` (with `error`) or `skipped` (no address). Emails and push messages are sent after the answer has gone out, so a slow mail service never slows down the app, and a failure never fails the request.
+
+Push goes through Expo's push service. The app registers its token after sign-in, and removes it when signing out:
+
+```js
+// lib/push.js
+import * as Notifications from "expo-notifications";
+
+const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
+await fetch(`${api}/me/push-tokens`, { method: "POST", headers: await headers(), body: JSON.stringify({ token }) });
+```
+
+A message's `data` says what to open: `{ type: "job", jobId }`, `{ type: "quote", quoteId }` or `{ type: "invoice", invoiceId }`. Phones Expo no longer knows are forgotten; a phone belongs to whoever signed in on it last.
+
 ## Project layout
 
 ```
@@ -233,7 +256,8 @@ src/config/          settings, the database, the fieldsync server, Stripe
 src/app.js           Express: security, parsing, routes, errors
 src/routes/          routes only
 src/controllers/     the logic for each route
-src/services/        the workspace for reading, quote and invoice rules, the PDFs and their fonts
+src/services/        the workspace for reading, quote and invoice rules, the PDFs and their fonts, email, push, who hears what
+src/emails/          the email layout and texts
 src/models/          Company, User, Customer, Job, Quote, Invoice, Counter (job, quote and invoice numbers)
 src/validation/      what each request must look like
 src/middleware/      sign-in and roles, the plan, validation, rate limits, errors

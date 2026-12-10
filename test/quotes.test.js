@@ -21,6 +21,7 @@ import { Invoice } from "../src/models/Invoice.js";
 import { Quote } from "../src/models/Quote.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
 import { pdfText } from "./helpers/pdfText.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 
@@ -78,6 +79,7 @@ describe(uri ? "quotes with MongoDB" : "quotes with the in-memory stand-ins", ()
     ).body.customer;
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

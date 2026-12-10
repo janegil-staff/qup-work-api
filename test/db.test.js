@@ -14,6 +14,7 @@ import { connectDb } from "../src/config/db.js";
 import { Company } from "../src/models/Company.js";
 import { User } from "../src/models/User.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
+import { settled } from "../src/utils/background.js";
 
 const uri = process.env.MONGODB_URI;
 
@@ -33,6 +34,7 @@ describe(uri ? "with MongoDB" : "with the in-memory stand-in", () => {
     await connectDb(url.toString());
   });
   after(async () => {
+    await settled(); // emails and push still on their way
     if (!uri) return;
     await mongoose.connection.dropDatabase().catch(() => {});
     await mongoose.disconnect();

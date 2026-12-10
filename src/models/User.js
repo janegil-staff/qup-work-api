@@ -21,6 +21,10 @@ const userSchema = new mongoose.Schema(
     // Raised to sign the user out everywhere
     tokenVersion: { type: Number, default: 0 },
     lastLoginAt: Date,
+    // language for emails and push messages
+    language: { type: String, enum: ["nb", "en"], default: "nb" },
+    // Expo push tokens of the user's phones
+    pushTokens: { type: [{ _id: false, token: String, addedAt: Date }], default: [], select: false },
   },
   { timestamps: true },
 );
@@ -38,6 +42,7 @@ userSchema.set("toJSON", {
     delete ret.passwordHash;
     delete ret.inviteTokenHash;
     delete ret.inviteExpiresAt;
+    delete ret.pushTokens;
     delete ret.tokenVersion;
     return ret;
   },

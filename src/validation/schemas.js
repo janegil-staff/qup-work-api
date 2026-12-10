@@ -34,14 +34,16 @@ export const loginSchema = z.object({ email, password: z.string().min(1, "Requir
 export const refreshSchema = z.object({ refreshToken: z.string().min(1, "Required") });
 export const acceptInviteSchema = z.object({ token: z.string().min(20, "Not a valid invite").max(200), password, name: name.optional() });
 
-export const inviteSchema = z.object({ name, email, role: z.enum(["office", "worker"]), phone });
+const language = z.enum(["nb", "en"]);
+
+export const inviteSchema = z.object({ name, email, role: z.enum(["office", "worker"]), phone, language: language.optional() });
 
 export const updateUserSchema = z
   .object({ role: z.enum(ROLES).optional(), status: z.enum(["active", "disabled"]).optional(), name: name.optional(), phone })
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 
 export const updateMeSchema = z
-  .object({ name: name.optional(), phone })
+  .object({ name: name.optional(), phone, language: language.optional() })
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 
 export const updateCompanySchema = z
@@ -107,6 +109,7 @@ const customerFields = {
   phone,
   address,
   notes: optionalText(2000),
+  language: language.optional(),
 };
 
 export const createCustomerSchema = z.object(customerFields);
@@ -213,7 +216,17 @@ export const updateInvoiceSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, "Nothing to change");
 
-export const creditInvoiceSchema = z.object({ reason: z.string().trim().min(1, "Say why the invoice is credited").max(500) });
+export const creditInvoiceSchema = z.object({
+  reason: z.string().trim().min(1, "Say why the invoice is credited").max(500),
+  // email the credit note to the customer (default: yes, if they have an email address)
+  email: z.boolean().default(true),
+  to: email.optional(),
+});
+
+/** For sending by email: { email: false } to skip, { to } for another address than the customer's. */
+export const emailOptions = z.object({ email: z.boolean().default(true), to: email.optional() }).default({ email: true });
+
+export const pushTokenSchema = z.object({ token: z.string().trim().regex(/^Expo(nent)?PushToken\[[\w-]+\]$/, "Not an Expo push token") });
 
 export const markPaidSchema = z.object({
   method: z.enum(["bank", "other"]).default("bank"),
