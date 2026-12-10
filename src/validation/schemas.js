@@ -159,3 +159,5 @@ export const listJobsQuery = z
     limit,
   })
   .refine((v) => !(v.from && v.to) || v.to > v.from, { message: "to must be after from", path: ["to"] });
+
+export const reportQuery = z.object({ lang: z.enum(["nb", "en"]).default("nb") });

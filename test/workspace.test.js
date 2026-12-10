@@ -5,6 +5,7 @@
 
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import request from "supertest";
 import mongoose from "mongoose";
 import { createReplica, createSync, memoryStorage } from "fieldsync";
@@ -18,10 +19,20 @@ import { Customer } from "../src/models/Customer.js";
 import { Job } from "../src/models/Job.js";
 import { Counter } from "../src/models/Counter.js";
 import { workspaceProblem } from "../src/utils/workspace.js";
+import { signParams } from "../src/utils/cloudinary.js";
+import { env } from "../src/config/env.js";
+import { pdfText } from "./helpers/pdfText.js";
 import { useFakeModels } from "./helpers/fakeModels.js";
 
 const uri = process.env.MONGODB_URI;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// a 1×1 PNG, standing in for a drawn signature
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test("Cloudinary signatures: sorted parameters, then the secret, SHA-1", () => {
+  const expected = crypto.createHash("sha1").update("folder=qupwork/jobs/1&timestamp=1700000000s3cret").digest("hex");
+  assert.equal(signParams({ timestamp: 1700000000, folder: "qupwork/jobs/1", empty: "" }, "s3cret"), expected);
+});
 
 test("workspace fields are checked one by one", () => {
   assert.equal(workspaceProblem({ collection: "hours", fields: { user: "64b000000000000000000001", date: "2027-01-05", minutes: 90 } }), null);
@@ -32,7 +43,7 @@ test("workspace fields are checked one by one", () => {
   assert.equal(workspaceProblem({ collection: "checklist", fields: { done: "yes" } }), "checklist.done must be true or false");
   assert.equal(workspaceProblem({ collection: "checklist", fields: { doneBy: null, doneAt: null } }), null);
   assert.equal(workspaceProblem({ collection: "materials", fields: { price: 10 } }), "materials: unknown field price");
-  assert.equal(workspaceProblem({ collection: "photos", fields: {} }), "unknown collection photos");
+  assert.equal(workspaceProblem({ collection: "videos", fields: {} }), "unknown collection videos");
 });
 
 describe(uri ? "job workspace with MongoDB" : "job workspace with the in-memory stand-ins", () => {
@@ -195,6 +206,67 @@ describe(uri ? "job workspace with MongoDB" : "job workspace with the in-memory 
     assert.deepEqual((await workspace(kari, second.id)).checklist, []);
   });
 
+  test("photos: a signed upload into the job's own folder", async () => {
+    const off = await api().post(`/api/jobs/${job.id}/photos/sign`).set(auth(ola));
+    assert.equal(off.status, 503);
+    assert.equal(off.body.error.code, "PHOTOS_NOT_SET_UP");
+    Object.assign(env, { CLOUDINARY_CLOUD_NAME: "qup", CLOUDINARY_API_KEY: "123", CLOUDINARY_API_SECRET: "s3cret" });
+    const res = await api().post(`/api/jobs/${job.id}/photos/sign`).set(auth(ola));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.uploadUrl, "https://api.cloudinary.com/v1_1/qup/image/upload");
+    const { folder, timestamp, api_key, signature } = res.body.fields;
+    assert.equal(folder, `qupwork/jobs/${job.id}`);
+    assert.equal(api_key, "123");
+    assert.equal(signature, signParams({ folder, timestamp }, "s3cret"));
+    assert.equal((await api().post(`/api/jobs/${job.id}/photos/sign`).set(auth(siv))).status, 404);
+
+    // after the upload, the phone saves what Cloudinary answered
+    const phone = await device(ola);
+    await phone.replica.put("photos", "p1", { publicId: `${folder}/rør-bak-vegg`.replace("ø", "o"), caption: "Rør bak veggen", takenBy: ola.user.id, takenAt: "2027-01-05T10:00:00Z" });
+    await phone.replica.put("photos", "p2", { publicId: "qupwork/jobs/64b000000000000000000001/not-ours" });
+    const run = await phone.sync.run();
+    assert.equal(run.parked, 1);
+    const [photo, ...rest] = (await workspace()).photos;
+    assert.equal(rest.length, 0);
+    assert.equal(photo.url, `https://res.cloudinary.com/qup/image/upload/${folder}/ror-bak-vegg`);
+    assert.equal(photo.thumbUrl, `https://res.cloudinary.com/qup/image/upload/c_fill,w_400,h_400/${folder}/ror-bak-vegg`);
+    assert.equal(photo.takenBy.name, "Ola");
+  });
+
+  test("the customer signs on the phone", async () => {
+    const phone = await device(ola);
+    await phone.replica.put("signature", "other", { signedBy: "Per" });
+    await phone.replica.put("signature", "customer", { image: PNG, signedBy: "Per Hansen", signedAt: "2027-01-06T14:00:00Z", collectedBy: ola.user.id });
+    const run = await phone.sync.run();
+    assert.equal(run.parked, 1); // only the record "customer" is a signature
+    const { signature } = await workspace();
+    assert.equal(signature.signedBy, "Per Hansen");
+    assert.equal(signature.collectedBy.name, "Ola");
+    assert.equal(signature.image, PNG);
+  });
+
+  test("the job report as a PDF, in Norwegian or English", async () => {
+    const res = await api().get(`/api/jobs/${job.id}/report.pdf`).set(auth(ola)).buffer(true).parse((r, done) => {
+      const chunks = [];
+      r.on("data", (c) => chunks.push(c)).on("end", () => done(null, Buffer.concat(chunks)));
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers["content-type"], "application/pdf");
+    assert.match(res.headers["content-disposition"], /job-1\.pdf/);
+    assert.equal(res.body.subarray(0, 5).toString(), "%PDF-");
+    const text = pdfText(res.body);
+    for (const part of ["Arbeidsrapport", "Rør & Varme AS", "#1 Nytt bad", "Hansen", "Sjekkliste (1/2)", "[x]", "Rive gamle fliser", "Flislim, hvit", "4:00", "Rør bak veggen var rustne", "1 bilde tatt på jobben.", "Signert av Per Hansen", "Side 1 av"]) {
+      assert.ok(text.includes(part), `missing "${part}" in:\n${text}`);
+    }
+    const en = pdfText((await api().get(`/api/jobs/${job.id}/report.pdf?lang=en`).set(auth(kari)).buffer(true).parse((r, done) => {
+      const chunks = [];
+      r.on("data", (c) => chunks.push(c)).on("end", () => done(null, Buffer.concat(chunks)));
+    })).body);
+    assert.ok(en.includes("Job report") && en.includes("Signed by Per Hansen"), en);
+    assert.equal((await api().get(`/api/jobs/${job.id}/report.pdf?lang=xx`).set(auth(kari))).status, 400);
+    assert.equal((await api().get(`/api/jobs/${job.id}/report.pdf`).set(auth(siv))).status, 404);
+  });
+
   test("an invoiced job is locked: changes are parked, not retried", async () => {
     await Job.updateOne({ _id: job.id }, { $set: { status: "invoiced" } });
     const phone = await device(ola);
@@ -203,5 +275,6 @@ describe(uri ? "job workspace with MongoDB" : "job workspace with the in-memory 
     assert.equal(run.parked, 1);
     assert.match(phone.replica.queue.list()[0].lastError, /JOB_LOCKED/);
     assert.equal((await workspace()).notes.length, 1);
+    assert.equal((await api().post(`/api/jobs/${job.id}/photos/sign`).set(auth(ola))).body.error.code, "JOB_LOCKED");
   });
 });

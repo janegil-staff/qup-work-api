@@ -2,7 +2,7 @@
 
 The API behind **Qup Work**: jobs for trades firms, from the office to the job site. The office plans and sends out jobs; workers do them on their phones, also where there is no coverage; the customer signs, and the job is invoiced.
 
-This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline.
+This repository is the Node.js API. It is built step by step: step 1 laid the foundation, step 2 added customers and jobs, step 3 the job workspace that works offline, step 4 photos, the customer's signature and the PDF report.
 
 | Repository | What it is |
 | --- | --- |
@@ -22,11 +22,14 @@ This repository is the Node.js API. It is built step by step: step 1 laid the fo
 - **Double bookings:** if someone is already on another job at the same time, the answer carries a `DOUBLE_BOOKED` warning. The office decides; nothing is blocked.
 - **Who sees what:** owner and office see and plan all jobs. Workers see only the jobs they are on, and may start and finish them.
 - **Job workspace, offline:** each job has a checklist, notes, hours and materials. Phones write them without coverage and sync later with [fieldsync](https://www.npmjs.com/package/fieldsync). Two people editing the same item offline both keep their changes, field by field. Every field is checked on the server; a bad value is parked on the phone instead of retried forever. An invoiced job is locked.
+- **Photos:** the phone uploads straight to Cloudinary with a signature from the API, into the job's own folder. Images never pass through the API.
+- **The customer's signature:** drawn on the phone, offline too, and saved with the job.
+- **Job report as a PDF:** the job, customer, checklist, hours with totals, materials, notes, photos and the signature, in Norwegian or English.
 - **One error shape:** every error answers `{ error: { code, message, details? } }`, with stable codes the app can translate.
 
 ## Built with
 
-Node.js 20+ · Express 5 · MongoDB with Mongoose · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
+Node.js 20+ · Express 5 · MongoDB with Mongoose · fieldsync · Cloudinary · PDFKit · zod · JSON Web Tokens · bcryptjs · Helmet · express-rate-limit · plain JavaScript (ES modules)
 
 ## Run it
 
@@ -80,7 +83,9 @@ MONGODB_URI="mongodb://127.0.0.1:27017" npm test
 | DELETE | `/api/jobs/:id` | owner, office | Delete a draft or cancelled job |
 | POST | `/api/jobs/:id/sync` | on the job | fieldsync: `{ ops }` → `{ results }` |
 | GET | `/api/jobs/:id/changes?since=` | on the job | fieldsync: `{ changes, cursor, more }` |
-| GET | `/api/jobs/:id/workspace` | on the job | Checklist, notes, hours (with totals per person) and materials, with names |
+| GET | `/api/jobs/:id/workspace` | on the job | Checklist, notes, hours (with totals per person), materials, photos and the signature, with names |
+| POST | `/api/jobs/:id/photos/sign` | on the job | A signed Cloudinary upload → `{ uploadUrl, fields }` |
+| GET | `/api/jobs/:id/report.pdf?lang=nb\|en` | on the job | The job report as a PDF |
 
 Send the access token as `Authorization: Bearer <token>`.
 
@@ -108,6 +113,8 @@ Each job is its own fieldsync tenant, so a phone only ever gets the jobs it may 
 | `notes` | `text`, `author` (user id), `createdAt` |
 | `hours` | `user` (user id), `date` (`YYYY-MM-DD`), `minutes` (1–1440), `note` |
 | `materials` | `name`, `quantity`, `unit`, `note` |
+| `photos` | `publicId` (in `qupwork/jobs/<job id>/`), `caption`, `takenBy`, `takenAt`, `width`, `height` |
+| `signature` | record id `customer`: `image` (PNG data URL, up to about 220 KB), `signedBy`, `signedAt`, `collectedBy` |
 
 In the app, one replica per job:
 
@@ -136,6 +143,20 @@ export async function openJob(jobId, { storage, api, headers }) {
 // replica.put("hours", id, { user: me.id, date: "2027-01-05", minutes: 240 })
 ```
 
+A photo, from the phone:
+
+```js
+// lib/photos.js
+const { uploadUrl, fields } = await (await fetch(`${api}/jobs/${jobId}/photos/sign`, { method: "POST", headers: await headers() })).json();
+const form = new FormData();
+Object.entries(fields).forEach(([k, v]) => form.append(k, String(v)));
+form.append("file", { uri: photo.uri, type: "image/jpeg", name: "photo.jpg" });
+const uploaded = await (await fetch(uploadUrl, { method: "POST", body: form })).json();
+await replica.put("photos", uploaded.asset_id, { publicId: uploaded.public_id, width: uploaded.width, height: uploaded.height, takenBy: me.id, takenAt: new Date().toISOString() });
+```
+
+Without coverage, keep the photo on the phone and upload it when back online; the record follows.
+
 The data is kept in MongoDB in fieldsync's collections (`sync_records`, `sync_ops`, `sync_counters`, `sync_pending`); their indexes are created at start-up.
 
 ## Project layout
@@ -146,10 +167,11 @@ src/config/          settings, the database, the fieldsync server
 src/app.js           Express: security, parsing, routes, errors
 src/routes/          routes only
 src/controllers/     the logic for each route
+src/services/        the workspace for reading, and the PDF report
 src/models/          Company, User, Customer, Job, Counter (job numbers)
 src/validation/      what each request must look like
 src/middleware/      sign-in and roles, validation, rate limits, errors
-src/utils/           tokens, organisation numbers, job status rules, workspace fields, search, errors
+src/utils/           tokens, organisation numbers, job status rules, workspace fields, Cloudinary, search, errors
 test/                tests, with an in-memory stand-in for the database
 ```
 

@@ -54,7 +54,7 @@ async function overlaps(req, job) {
 }
 
 /** Adds the customer's and people's names, so a list needs no extra requests. */
-async function withRefs(req, jobs) {
+export async function withRefs(req, jobs) {
   const customerIds = [...new Set(jobs.map((j) => String(j.customer)))];
   const userIds = [...new Set(jobs.flatMap((j) => j.assignees.map(String)))];
   const [customers, users] = await Promise.all([

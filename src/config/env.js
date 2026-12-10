@@ -32,6 +32,10 @@ export const env = {
   ACCESS_TTL: process.env.ACCESS_TTL || "15m",
   REFRESH_TTL: process.env.REFRESH_TTL || "30d",
   INVITE_TTL_DAYS: Number(process.env.INVITE_TTL_DAYS) || 7,
+  // Cloudinary, for job photos (the phone uploads straight to Cloudinary with a signature from us)
+  CLOUDINARY_CLOUD_NAME: process.env.CLOUDINARY_CLOUD_NAME || "",
+  CLOUDINARY_API_KEY: process.env.CLOUDINARY_API_KEY || "",
+  CLOUDINARY_API_SECRET: process.env.CLOUDINARY_API_SECRET || "",
   CORS_ORIGINS: (process.env.CORS_ORIGINS || "")
     .split(",")
     .map((s) => s.trim())
