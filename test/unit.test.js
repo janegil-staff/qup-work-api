@@ -71,3 +71,22 @@ test("requireRole", () => {
   assert.equal(run(undefined, "owner").status, 401);
   assert.ok(run({ role: "worker" }, "owner") instanceof HttpError);
 });
+
+test("rate limits: a visitor IP from the website counts only with the website's key", async () => {
+  const { clientIp } = await import("../src/middleware/rateLimits.js");
+  const { env } = await import("../src/config/env.js");
+  const req = (headers, ip = "10.0.0.5") => ({ ip, get: (name) => headers[name.toLowerCase()] });
+  const before = env.WEB_SERVER_KEY;
+  env.WEB_SERVER_KEY = "k".repeat(40);
+  try {
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "84.210.1.2", "x-qupwork-web-key": "k".repeat(40) })), "84.210.1.2");
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "2a01:79c::1", "x-qupwork-web-key": "k".repeat(40) })), "2a01:79c::1");
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "84.210.1.2", "x-qupwork-web-key": "wrong" })), "10.0.0.5");
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "84.210.1.2" })), "10.0.0.5");
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "not-an-ip", "x-qupwork-web-key": "k".repeat(40) })), "10.0.0.5");
+    env.WEB_SERVER_KEY = "";
+    assert.equal(clientIp(req({ "x-qupwork-client-ip": "84.210.1.2", "x-qupwork-web-key": "" })), "10.0.0.5");
+  } finally {
+    env.WEB_SERVER_KEY = before;
+  }
+});

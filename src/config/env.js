@@ -50,6 +50,9 @@ export const env = {
   MAIL_FROM: process.env.MAIL_FROM || "Qup Work <noreply@qupwork.no>",
   // Push through Expo; the access token is only needed if "enhanced push security" is on
   EXPO_ACCESS_TOKEN: process.env.EXPO_ACCESS_TOKEN || "",
+  // Shared with qupwork-web, so the API believes the visitor IPs the website passes on
+  // (for rate limits). Any long random string, the same in both; at least 32 characters.
+  WEB_SERVER_KEY: process.env.WEB_SERVER_KEY || "",
   // The website, for links in invoices and back from Stripe
   WEB_URL: (process.env.WEB_URL || "http://localhost:3000").replace(/\/$/, ""),
   CORS_ORIGINS: (process.env.CORS_ORIGINS || "")
